@@ -2,7 +2,7 @@
 
 A workflow that lets an LLM agent install the ChatGPT Ads measurement pixel and its conversion events on **any Salla store** through Google Tag Manager.
 
-Every Salla store pushes the same dataLayer, so the build is fixed. The agent finds the container, reuses the triggers and variables it already has, builds five tags in a separate GTM workspace, verifies them, and stops. It never publishes.
+Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds five tags in a separate GTM workspace, verifies them, and stops. It never publishes.
 
 | OpenAI event | Salla dataLayer event |
 |---|---|
@@ -71,10 +71,14 @@ Then ask it to set up the ChatGPT Ads pixel for your Salla store and give it the
 ## After the agent finishes
 
 1. Open GTM Preview on the `EA - OpenAI Pixel` workspace.
-2. Walk through product page → add to cart → checkout → one test order.
+2. Walk through product page → add to cart → checkout → one approved test order.
 3. Publish yourself when the events look right.
 
 ## Source docs
 
 - https://developers.openai.com/ads/measurement-pixel
 - https://developers.openai.com/ads/supported-events
+
+## Before release
+
+Check the [payload types, matching data and consent rules](skill/chatgpt-ads-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.

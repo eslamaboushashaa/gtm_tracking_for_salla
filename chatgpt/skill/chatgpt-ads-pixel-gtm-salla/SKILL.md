@@ -5,9 +5,15 @@ description: Use when asked to install, set up or audit the ChatGPT Ads / OpenAI
 
 # ChatGPT Ads (OpenAI) Pixel via GTM — Salla Stores
 
+## Before building or auditing
+
+For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
+
+Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+
 ## Overview
 
-Every Salla store pushes the same dataLayer, so the build is fixed: one base tag and four funnel events, each fed by exactly one Salla event. The work is to find the container, reuse what it already has, build in a separate workspace, verify, and stop. **Never publish.**
+Verify this sample workflow against the current store: one base tag and four funnel events, each fed by exactly one Salla event. The work is to find the container, reuse what it already has, build in a separate workspace, verify, and stop. **Never publish.**
 
 The Salla dataLayer, the OpenAI pixel rules and all tag code live in `reference.md` (the REFERENCE section below if this is a pasted prompt). Read it before Step 2.
 
@@ -77,7 +83,7 @@ If the user wants to test by hand, add `debug: true` to **both** `init` calls (b
 
 ## Step 5 — Report
 
-Container and workspace · the five tags with the trigger each uses (reused or new) · variables reused vs created · whether the Pixel ID is real or a placeholder · what was not built and why (reference section 7) · the Preview checklist: product page → add to cart → checkout → one test order, checking that amounts are in minor units and `order_created` carries the order ID · "nothing is published".
+Container and workspace · the five tags with the trigger each uses (reused or new) · variables reused vs created · whether the Pixel ID is real or a placeholder · what was not built and why (reference section 7) · the Preview checklist: product page → add to cart → checkout → one approved test order, checking that amounts are in minor units and `order_created` carries the order ID · "nothing is published".
 
 ## Common mistakes
 

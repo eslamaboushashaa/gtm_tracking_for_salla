@@ -1,5 +1,54 @@
 # REFERENCE — ChatGPT Ads (OpenAI) pixel on Salla
 
+## Payload and privacy checks
+
+- Validate the current push before firing. Reject nulls, booleans, blanks, malformed decimals and non-finite numbers. Preserve genuine zero. Require positive whole unit counts for these products. Confirm the currency against the active checkout and the platform's supported ISO codes. Use the store fallback only for verified single-currency stores. Avoid merged values left by an earlier event.
+- Use a tag exception or a validated trigger condition on each new tag to block invalid required fields. Returning undefined from a variable alone does not block a tag. Omit invalid optional fields. Match variant vs parent IDs against the actual feed, preserving leading zeros. Never serialize arrays manually. Confirm the runtime types before transport and check the decoded request separately.
+- Only use permitted first-party matching data linked to the same confirmed order. Compare the earlier purchase push's transaction identifier to the current order before using customer fields. Omit them if that link is missing. Check guest and signed-in flows separately. Clear stale identity on logout or account change. Use synthetic fixtures to verify normalization and exactly one SHA-256 pass. Hash format alone cannot prove the input was correct.
+- Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
+- If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
+
+Use a string event name and object eventData. Example for two units at 19.50 SAR, with no other adjustments.
+
+```js
+oaiq("measure", "items_added", {
+  type: "contents", amount: 3900, currency: "SAR",
+  contents: [{id: "0012", content_type: "product", quantity: 2, amount: 1950}]
+}, {event_id: "add-unique-01"});
+```
+
+Check the ISO exponent before rounding once. Keep group_id and variant_dict out of the browser Pixel. Match pixel ID, event name and options.event_id to the server event. For custom events also match custom_event_name. Check Event Stream with an authorized test. Tests can count in analytics.
+
+Only include verified hashes in init.user for the authorized order. Phone input is 8–15 digits including country code without + or leading zeroes. Omit unknown name hashes and external IDs. The user_data variable must return undefined unless a verified permission and same-order check passes.
+
+[Measurement Pixel](https://developers.openai.com/ads/measurement-pixel) · [Supported events](https://developers.openai.com/ads/supported-events)
+
+Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
+
+Create or reuse this Custom JavaScript variable in EA - Core, `EA - Core - parse_number`. It returns a local parser. The second argument requests a unit count.
+
+```js
+function() {
+  return function(raw, units) {
+    if (typeof raw !== 'string' && typeof raw !== 'number') { return undefined; }
+    if (!/^\d+(?:\.\d+)?$/.test(String(raw))) { return undefined; }
+    var n = Number(raw);
+    if (!isFinite(n) || n > 9007199254740991) { return undefined; }
+    if (units && (n < 1 || n % 1 !== 0)) { return undefined; }
+    return n;
+  };
+}
+```
+
+For direct numeric mappings to raw price or checkout DLVs, use a Custom JavaScript wrapper like this one. Substitute the relevant raw variable in each wrapper. Map the wrapper to the tag field wherever the tables show that raw source.
+
+```js
+function() {
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_checkout_value}});
+}
+```
+
 Pixel facts from `developers.openai.com/ads/measurement-pixel` and `/ads/supported-events`, read 2026-10-11. Salla dataLayer shapes captured from a live Salla store in 2026 (IDs and customer data below are fictional). The tag code was built and tested in GTM Preview on a live Salla store on 2026-10-11.
 
 There is no official GTM template for this pixel — every tag is Custom HTML.
@@ -80,8 +129,8 @@ Facts that decide the build:
 2. **`Product Added` has no currency.** Use the currency variable with the store-currency fallback.
 3. **`checkout::started` has no products.** Send amount and currency only.
 4. **One purchase source: `Order Completed`.** `purchase` and `mobile::order.placed` describe the same order; a tag on either double-counts.
-5. **Purchase value = `0.prices.total`** — the amount paid including shipping (a string, `"203.00"`). `0.total` is products only. Fallback: `0.subtotal`.
-6. **Customer data exists only in the `purchase` push**, which arrives just before `Order Completed`. Verified by hashing sample values: `customer.email_hashed` = SHA-256 of the lowercased email, and `customer.phone_hashed` = SHA-256 of the digits with country code and no plus. Both match OpenAI's normalisation and are passed through unchanged. `phone_with_plus_hashed` does **not** match.
+5. **Purchase value = `0.prices.total`** — the amount paid including shipping (a string, `"203.00"`). `0.total` is products only. Verify any fallback independently.
+6. **Customer data exists only in the `purchase` push**, which arrives just before `Order Completed`. The original sample used the following conventions. Recheck with synthetic values before use. `customer.email_hashed` = SHA-256 of the lowercased email, and `customer.phone_hashed` = SHA-256 of the digits with country code and no plus. Both match OpenAI's normalisation and are passed through unchanged. `phone_with_plus_hashed` does **not** match.
 7. `customer.first_name` / `last_name` are hashes whose normalisation is unverified — not sent. `customer.name`, `email`, `phone` are raw — never read them for this pixel.
 8. **Never read `payments::apple-pay.authorized.init`.** It carries the shipping contact and the Apple Pay payment token.
 9. Legacy duplicates of the events above — `detail`, `addToCart`, `cart::item.added`, `removedFromCart` — are never used.
@@ -114,9 +163,11 @@ Custom JavaScript `EA - Core - salla_currency`:
 
 ```js
 function() {
-  var c = {{EA - Core - salla_item_currency}} || {{EA - Core - salla_event_currency}};
-  if (c && c !== 'undefined') { return String(c); }
-  return {{EA - Core - store_currency}};
+  var e = {{Event}};
+  var c = e === 'checkout::started' ? {{EA - Core - salla_event_currency}} :
+    (e === 'Product Viewed' || e === 'Order Completed') ? {{EA - Core - salla_item_currency}} :
+    {{EA - Core - store_currency}};
+  return typeof c === 'string' && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : undefined;
 }
 ```
 
@@ -124,10 +175,8 @@ Custom JavaScript `EA - Core - salla_order_value`:
 
 ```js
 function() {
-  var v = Number({{EA - Core - salla_order_prices_total}});
-  if (!v || isNaN(v)) { v = Number({{EA - Core - salla_order_subtotal}}); }
-  if (!v || isNaN(v)) { return undefined; }
-  return Math.round(v * 100) / 100;
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_order_prices_total}});
 }
 ```
 
@@ -161,9 +210,10 @@ function() {
 
 ```js
 function() {
-  var price = Number({{EA - Core - salla_product_price}});
-  var qty = parseInt({{EA - Core - salla_product_quantity}}, 10) || 1;
-  if (isNaN(price) || price <= 0) { return undefined; }
+  var parse = {{EA - Core - parse_number}};
+  var price = parse({{EA - Core - salla_product_price}});
+  var qty = parse({{EA - Core - salla_product_quantity}}, true);
+  if (price === undefined || !qty) { return undefined; }
   return Math.round(price * qty * {{EA - OpenAI - minor_unit_factor}});
 }
 ```
@@ -172,17 +222,18 @@ function() {
 
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var id = {{EA - Core - salla_product_id}};
   if (!id) { return undefined; }
   var item = {
     id: String(id),
     content_type: 'product',
-    quantity: parseInt({{EA - Core - salla_product_quantity}}, 10) || 1
+    quantity: parse({{EA - Core - salla_product_quantity}}, true)
   };
   var name = {{EA - Core - salla_product_name}};
   if (name) { item.name = String(name); }
-  var price = Number({{EA - Core - salla_product_price}});
-  if (!isNaN(price) && price > 0) {
+  var price = parse({{EA - Core - salla_product_price}});
+  if (price !== undefined) {
     item.amount = Math.round(price * {{EA - OpenAI - minor_unit_factor}});
     item.currency = {{EA - Core - salla_currency}};
   }
@@ -194,8 +245,9 @@ function() {
 
 ```js
 function() {
-  var v = Number({{EA - Core - salla_checkout_value}});
-  if (isNaN(v) || v <= 0) { return undefined; }
+  var parse = {{EA - Core - parse_number}};
+  var v = parse({{EA - Core - salla_checkout_value}});
+  if (v === undefined) { return undefined; }
   return Math.round(v * {{EA - OpenAI - minor_unit_factor}});
 }
 ```
@@ -204,8 +256,9 @@ function() {
 
 ```js
 function() {
-  var v = Number({{EA - Core - salla_order_value}});
-  if (isNaN(v) || v <= 0) { return undefined; }
+  var parse = {{EA - Core - parse_number}};
+  var v = parse({{EA - Core - salla_order_value}});
+  if (v === undefined) { return undefined; }
   return Math.round(v * {{EA - OpenAI - minor_unit_factor}});
 }
 ```
@@ -214,6 +267,7 @@ function() {
 
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var p = {{EA - Core - salla_order_products}};
   if (!p || !p.length) { return undefined; }
   var factor = {{EA - OpenAI - minor_unit_factor}};
@@ -226,11 +280,11 @@ function() {
     var item = {
       id: String(id),
       content_type: 'product',
-      quantity: parseInt(it.quantity, 10) || 1
+      quantity: parse(it.quantity, true)
     };
     if (it.name) { item.name = String(it.name); }
-    var price = Number(it.price);
-    if (!isNaN(price) && price > 0) {
+    var price = parse(it.price);
+    if (price !== undefined) {
       item.amount = Math.round(price * factor);
       item.currency = currency;
     }
@@ -246,6 +300,7 @@ function() {
 function() {
   var re = /^[a-f0-9]{64}$/;
   var out = {};
+  if ({{Approved matching for current order}} !== true) { return undefined; }
   var email = {{EA - Core - salla_customer_email_hashed}};
   var phone = {{EA - Core - salla_customer_phone_hashed}};
   if (typeof email === 'string' && re.test(email)) { out.email_sha256 = email; }
@@ -278,8 +333,6 @@ Trigger: All Pages (`2147479553`). Firing option: once per page.
 
   (function () {
     var config = { pixelId: {{EA - OpenAI - pixel_id}} };
-    var user = {{EA - OpenAI - user_data}};
-    if (user) { config.user = user; }
     window.oaiq("init", config);
     window.oaiq("measure", "page_viewed", { type: "contents" });
   })();
@@ -297,7 +350,7 @@ Triggers: `Product Viewed` and `Product Added`. Same body; only the event name i
     var data = { type: "contents" };
     var amount = {{EA - OpenAI - product_amount}};
     var contents = {{EA - OpenAI - product_contents}};
-    if (amount) {
+    if (typeof amount === "number" && isFinite(amount)) {
       data.amount = amount;
       data.currency = {{EA - Core - salla_currency}};
     }
@@ -317,7 +370,7 @@ Trigger: `checkout::started`. Once per event, setup tag = 5.1. No `contents`.
     if (!window.oaiq) return;
     var data = { type: "contents" };
     var amount = {{EA - OpenAI - checkout_amount}};
-    if (amount) {
+    if (typeof amount === "number" && isFinite(amount)) {
       data.amount = amount;
       data.currency = {{EA - Core - salla_currency}};
     }
@@ -341,7 +394,7 @@ Trigger: `Order Completed` only. Once per event, setup tag = 5.1. Calls `init` a
     var data = { type: "contents" };
     var amount = {{EA - OpenAI - order_amount}};
     var contents = {{EA - OpenAI - order_contents}};
-    if (amount) {
+    if (typeof amount === "number" && isFinite(amount)) {
       data.amount = amount;
       data.currency = {{EA - Core - salla_currency}};
     }
@@ -418,4 +471,4 @@ window.oaiq("measure", "custom", { type: "custom" }, { custom_event_name: "searc
 
 `custom_event_name`: 1–64 characters, lowercase letters, digits, `_` or `-`, starting and ending with a letter or digit, and not a standard event name. Note that `Product Added to Wishlist` carries no product data and `Products Searched` can fire more than once per search.
 
-**Consent.** Salla stores normally run without a consent banner, so the tags carry no consent checks. If the store has one, call `oaiq("consent", false)` before `init` and `oaiq("consent", true)` after opt-in, and say so in the report.
+**Consent.** Apply the approved consent policy before loading any tag. Bind the matching placeholder to a verified boolean or use a constant false. Set SDK consent before init and update on grant and withdrawal.

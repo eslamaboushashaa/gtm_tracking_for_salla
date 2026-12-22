@@ -2,7 +2,7 @@
 
 A workflow that lets an LLM agent install the Snapchat (Snap) Pixel and its conversion events on **any Salla store** through Google Tag Manager.
 
-Every Salla store pushes the same dataLayer, so the build is fixed. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
+Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
 
 | Snap Pixel event | Salla dataLayer event |
 |---|---|
@@ -63,5 +63,9 @@ Then ask Claude Code to set up the Snap Pixel for a Salla store.
 ## After the agent finishes
 
 1. Open GTM Preview on the `EA - Snap Pixel` workspace.
-2. Walk through a search, a wishlist heart, product page → add to cart → checkout → one test order.
+2. Walk through a search, a wishlist heart, product page → add to cart → checkout → one approved test order.
 3. Work through the post-publish checklist at the end of `reference.md`, then publish yourself.
+
+## Before release
+
+Check the [payload types, matching data and consent rules](skill/snap-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.

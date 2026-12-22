@@ -1,7 +1,7 @@
 # Snapchat (Snap) Pixel via GTM — Salla Stores — Reusable Prompt
 
 Paste everything below the line into any LLM agent that has a **GTM MCP server** connected (a browser tool is optional but enables the live-store checks).
-Fill in the INPUTS in Step 0. Nothing else changes between Salla stores.
+Fill in the INPUTS in Step 0. Verify the actual store before building.
 (Claude Code users: install the skill in `skill/snap-pixel-gtm-salla/` instead — same workflow.)
 
 ---
@@ -11,9 +11,15 @@ You are setting up the Snapchat (Snap) Pixel on a Salla store through Google Tag
 
 ## WORKFLOW
 
+## Before building or auditing
+
+For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
+
+Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+
 ## Overview
 
-Every Salla store pushes the same dataLayer, so this build is fixed: nine Snap Pixel tags on Snap's official "Snap Pixel" gallery template, each fed by exactly one Salla event. Snap is the only platform here with standard events for list views and logins, so it uses two Salla events the others don't. Nothing about events or field mapping needs asking — only the inputs below.
+Verify this sample workflow against the current store: nine Snap Pixel tags on Snap's official "Snap Pixel" gallery template, each fed by exactly one Salla event. Snap is the only platform here with standard events for list views and logins, so it uses two Salla events the others don't. Confirm the mappings from Preview.
 
 The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in the REFERENCE section at the end of this prompt. Read it before Step 1.
 
@@ -43,10 +49,10 @@ If any is missing: ask for it and **stop**. No GTM reads, no browsing.
 
 Plus, only if the store needs it: `EA - Snap Pixel - ADD_CART - Bought Together` (reference: bought-together check).
 
-Fixed decisions — do not re-litigate:
+Defaults for the sample store
 - **Snap's template loads the pixel itself** (`snaptr('init')`); no base Custom HTML tag.
 - `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Advanced Matching sends **plain** `user_email` = `customer.email` and `user_phone_number` = `customer.phone`; Snap normalises and hashes them. Name and `external_id` fields stay empty — Salla has no plain name and no external ID.
+- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
 - Purchase value = `0.prices.total`, the amount paid including shipping.
 - ADD_TO_WISHLIST carries no product data. Never fill it from `0.id`.
 - **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. ADD_BILLING built on it would count a fraction of payments, so it is deliberately not built.
@@ -94,6 +100,54 @@ Container, workspace and folder IDs · template ID used · created versus reused
 
 # REFERENCE — Snap Pixel via GTM on Salla
 
+## Payload and privacy checks
+
+- Validate the current push before firing. Reject nulls, booleans, blanks, malformed decimals and non-finite numbers. Preserve genuine zero. Require positive whole unit counts for these products. Confirm the currency against the active checkout and the platform's supported ISO codes. Use the store fallback only for verified single-currency stores. Avoid merged values left by an earlier event.
+- Use a tag exception or a validated trigger condition on each new tag to block invalid required fields. Returning undefined from a variable alone does not block a tag. Omit invalid optional fields. Match variant vs parent IDs against the actual feed, preserving leading zeros. Never serialize arrays manually. Confirm the runtime types before transport and check the decoded request separately.
+- Only use permitted first-party matching data linked to the same confirmed order. Compare the earlier purchase push's transaction identifier to the current order before using customer fields. Omit them if that link is missing. Check guest and signed-in flows separately. Clear stale identity on logout or account change. Use synthetic fixtures to verify normalization and exactly one SHA-256 pass. Hash format alone cannot prove the input was correct.
+- Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
+- If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
+
+| Pixel input | CAPI v3 equivalent |
+|---|---|
+| price as numeric event total, currency string | custom_data.value as number, required for PURCHASE, and supported custom_data.currency string |
+| item_ids as array of catalog strings | custom_data.content_ids as string array. Check content_type against product or product_group. |
+| number_items as whole unit count | custom_data.num_items is documented as a string. Verify the actual template conversion. |
+| transaction_id string | custom_data.order_id string |
+| client_dedup_id string | top-level event_id string, identical for the same pixel and event name across both routes |
+
+Example for two units of item 0012 at 19.50 SAR. Pixel item_ids is `["0012"]`, price is 39 and number_items is 2. Verify the same total and two units on the server. The cross-channel ID window is 48 hours.
+
+For authorized PURCHASE only, map user_email and user_phone_number to the current customer's email and country-code phone through a verified auto-hashing Pixel template. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
+
+[Snap parameters](https://developers.snap.com/marketing-api/Conversions-API/Parameters) · [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication) · [Validation](https://developers.snap.com/marketing-api/Conversions-API/UsingTheAPI)
+
+Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
+
+Create or reuse this Custom JavaScript variable in EA - Core, `EA - Core - parse_number`. It returns a local parser. The second argument requests a unit count.
+
+```js
+function() {
+  return function(raw, units) {
+    if (typeof raw !== 'string' && typeof raw !== 'number') { return undefined; }
+    if (!/^\d+(?:\.\d+)?$/.test(String(raw))) { return undefined; }
+    var n = Number(raw);
+    if (!isFinite(n) || n > 9007199254740991) { return undefined; }
+    if (units && (n < 1 || n % 1 !== 0)) { return undefined; }
+    return n;
+  };
+}
+```
+
+For direct numeric mappings to raw price or checkout DLVs, use a Custom JavaScript wrapper like this one. Substitute the relevant raw variable in each wrapper. Map the wrapper to the tag field wherever the tables show that raw source.
+
+```js
+function() {
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_checkout_value}});
+}
+```
+
 Salla dataLayer shapes were captured from live Salla stores in 2026; every ID and customer value below is fictional. Template IDs (`cvt_…`) are the values seen when this was written — each build reads the real one from the installed template.
 
 ## WHAT YOU ARE BUILDING (fixed spec)
@@ -115,9 +169,9 @@ Salla dataLayer shapes were captured from live Salla stores in 2026; every ID an
 
 **Snap's template loads the pixel itself** (injects `scevent.min.js`, calls `snaptr('init')`) — unlike TikTok, no base Custom HTML tag. The PAGE_VIEW tag does the init.
 
-Fixed decisions — do not re-litigate:
+Defaults for the sample store
 - `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Advanced Matching uses **plain** `user_email` = `customer.email` and `user_phone_number` = `customer.phone`. Snap normalises and hashes them. Salla has no plain first/last name (only hashes) and no `external_id` — leave those fields empty.
+- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
 - Purchase value = `0.prices.total` (amount paid incl. shipping). `transaction_id` and `client_dedup_id` = `0.order_id`.
 - ADD_TO_WISHLIST is sent **without** product data — never borrowed from `0.id` (fact #14).
 - **Never set `gateway_url`.** See Gotcha #2.
@@ -246,8 +300,8 @@ dataLayer.push({
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
 6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
 7. The `customer` object arrives only in the `purchase` push, which fires *before* `Order Completed` on the same page, so its fields are still in the data model when Order Completed fires. On product/cart/search pages the customer fields are normally **undefined** — expected.
-8. Salla sends email/phone **plain and hashed**. Verified by hashing sample values: `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
-9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; `0.subtotal` (203) is the fallback. `0.order_id` is a numeric string.
+8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
+9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
 10. Salla has **no `external_id`** for customers.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
@@ -317,9 +371,11 @@ DLV JSON shape (`«COREFOLDER»` = the ID of the `EA - Core` folder; with `bulkU
 `EA - Core - salla_currency`
 ```js
 function() {
-  var c = {{EA - Core - salla_item_currency}} || {{EA - Core - salla_event_currency}};
-  if (c && c !== 'undefined') { return String(c); }
-  return {{EA - Core - store_currency}};
+  var e = {{Event}};
+  var c = e === 'checkout::started' ? {{EA - Core - salla_event_currency}} :
+    (e === 'Product Viewed' || e === 'Order Completed') ? {{EA - Core - salla_item_currency}} :
+    {{EA - Core - store_currency}};
+  return typeof c === 'string' && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : undefined;
 }
 ```
 
@@ -334,20 +390,19 @@ function() {
 `EA - Core - salla_add_to_cart_value` — price × quantity, never the stale `0.value`
 ```js
 function() {
-  var price = Number({{EA - Core - salla_product_price}});
-  var qty = Number({{EA - Core - salla_product_quantity}}) || 1;
-  if (isNaN(price)) { return undefined; }
-  return Math.round(price * qty * 100) / 100;
+  var parse = {{EA - Core - parse_number}};
+  var price = parse({{EA - Core - salla_product_price}});
+  var qty = parse({{EA - Core - salla_product_quantity}}, true);
+  if (price === undefined || qty === undefined) { return undefined; }
+  return Number((price * qty).toFixed(2)); // SAR only. Adapt precision to currency.
 }
 ```
 
 `EA - Core - salla_order_value` — amount paid incl. shipping
 ```js
 function() {
-  var v = Number({{EA - Core - salla_order_prices_total}});
-  if (!v || isNaN(v)) { v = Number({{EA - Core - salla_order_subtotal}}); }
-  if (!v || isNaN(v)) { return undefined; }
-  return Math.round(v * 100) / 100;
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_order_prices_total}});
 }
 ```
 
@@ -368,10 +423,11 @@ function() {
 `EA - Core - salla_order_num_items`
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var p = {{EA - Core - salla_order_products}};
   if (!p || !p.length) { return undefined; }
   var n = 0;
-  for (var i = 0; i < p.length; i++) { n += Number(p[i] && p[i].quantity) || 1; }
+  for (var i = 0; i < p.length; i++) { var q = parse(p[i] && p[i].quantity, true); if (!q) { return undefined; } n += q; }
   return n;
 }
 ```
@@ -485,7 +541,8 @@ Create what Snap uses and is missing: DLVs marked *all* / *Snap*, `EA - Core - s
 `EA - Snap Pixel - product_quantity` — Salla sends quantity as a string on Product Added
 ```js
 function() {
-  return Number({{EA - Core - salla_product_quantity}}) || 1;
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_product_quantity}}, true);
 }
 ```
 
@@ -511,8 +568,6 @@ In the tables below, *Trigger* names the Salla dataLayer event: use the trigger 
 ```json
 {"type": "template", "key": "pixel_id",          "value": "{{EA - Snap Pixel - pixel_id}}"},
 {"type": "template", "key": "event_type",        "value": "<SNAP_EVENT>"},
-{"type": "template", "key": "user_email",        "value": "{{EA - Core - salla_customer_email}}"},
-{"type": "template", "key": "user_phone_number", "value": "{{EA - Core - salla_customer_phone}}"},
 {"type": "boolean",  "key": "enable_console_logging", "value": "false"}
 ```
 

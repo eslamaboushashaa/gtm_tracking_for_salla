@@ -5,9 +5,15 @@ description: Use when asked to install, set up or audit the Meta (Facebook) Pixe
 
 # Meta Pixel via GTM — Salla Stores
 
+## Before building or auditing
+
+For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
+
+Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+
 ## Overview
 
-Every Salla store pushes the same dataLayer, so this build is fixed: seven Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Nothing about events or field mapping needs asking — only the inputs below.
+Verify this sample workflow against the current store: seven Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
 
 The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in `reference.md` (the REFERENCE section below if this is a pasted prompt). Read it before Step 1.
 
@@ -35,11 +41,11 @@ If any is missing: ask for it and **stop**. No GTM reads, no browsing.
 
 Plus, only if the store needs it: `EA - Meta Pixel - AddToCart - Bought Together` (reference: bought-together check).
 
-Fixed decisions — do not re-litigate:
+Defaults for the sample store
 - `content_ids` / `contents[].id` = Salla's numeric product ID (`0.id`, `product_id` on orders). Flag that it must match the catalog's retailer IDs.
 - Purchase value = `0.prices.total`, the amount paid including shipping. Never `0.total` (products only).
-- Advanced Matching sends the **plain** `customer.email` and `customer.phone`; `fbq` hashes them itself.
-- `optInMetaCAPI` = `false` and `consent` = `true` on every tag.
+- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
 - AddToWishlist carries no product data. Never fill it from `0.id`.
 - **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
 

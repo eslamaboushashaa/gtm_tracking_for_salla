@@ -5,9 +5,15 @@ description: Use when asked to install, set up or audit the Snapchat (Snap) Pixe
 
 # Snap Pixel via GTM — Salla Stores
 
+## Before building or auditing
+
+For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
+
+Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+
 ## Overview
 
-Every Salla store pushes the same dataLayer, so this build is fixed: nine Snap Pixel tags on Snap's official "Snap Pixel" gallery template, each fed by exactly one Salla event. Snap is the only platform here with standard events for list views and logins, so it uses two Salla events the others don't. Nothing about events or field mapping needs asking — only the inputs below.
+Verify this sample workflow against the current store: nine Snap Pixel tags on Snap's official "Snap Pixel" gallery template, each fed by exactly one Salla event. Snap is the only platform here with standard events for list views and logins, so it uses two Salla events the others don't. Confirm the mappings from Preview.
 
 The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in `reference.md` (the REFERENCE section below if this is a pasted prompt). Read it before Step 1.
 
@@ -37,10 +43,10 @@ If any is missing: ask for it and **stop**. No GTM reads, no browsing.
 
 Plus, only if the store needs it: `EA - Snap Pixel - ADD_CART - Bought Together` (reference: bought-together check).
 
-Fixed decisions — do not re-litigate:
+Defaults for the sample store
 - **Snap's template loads the pixel itself** (`snaptr('init')`); no base Custom HTML tag.
 - `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Advanced Matching sends **plain** `user_email` = `customer.email` and `user_phone_number` = `customer.phone`; Snap normalises and hashes them. Name and `external_id` fields stay empty — Salla has no plain name and no external ID.
+- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
 - Purchase value = `0.prices.total`, the amount paid including shipping.
 - ADD_TO_WISHLIST carries no product data. Never fill it from `0.id`.
 - **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. ADD_BILLING built on it would count a fraction of payments, so it is deliberately not built.

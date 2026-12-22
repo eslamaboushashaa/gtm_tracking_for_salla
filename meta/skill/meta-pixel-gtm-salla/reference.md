@@ -1,5 +1,53 @@
 # REFERENCE — Meta Pixel via GTM on Salla
 
+## Payload and privacy checks
+
+- Validate the current push before firing. Reject nulls, booleans, blanks, malformed decimals and non-finite numbers. Preserve genuine zero. Require positive whole unit counts for these products. Confirm the currency against the active checkout and the platform's supported ISO codes. Use the store fallback only for verified single-currency stores. Avoid merged values left by an earlier event.
+- Use a tag exception or a validated trigger condition on each new tag to block invalid required fields. Returning undefined from a variable alone does not block a tag. Omit invalid optional fields. Match variant vs parent IDs against the actual feed, preserving leading zeros. Never serialize arrays manually. Confirm the runtime types before transport and check the decoded request separately.
+- Only use permitted first-party matching data linked to the same confirmed order. Compare the earlier purchase push's transaction identifier to the current order before using customer fields. Omit them if that link is missing. Check guest and signed-in flows separately. Clear stale identity on logout or account change. Use synthetic fixtures to verify normalization and exactly one SHA-256 pass. Hash format alone cannot prove the input was correct.
+- Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
+- If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
+
+| Field | Expected at runtime |
+|---|---|
+| Purchase value and currency | Required number in major units and uppercase string. For this paid-total policy, 196 plus 7 shipping gives 203 SAR. |
+| content_ids | Real array, even for one ID, e.g. `["0012"]`. Pixel accepts integer or string elements. Prefer exact catalog strings. |
+| contents | Array of objects, e.g. `[{"id":"0012","quantity":2,"item_price":19.5}]`. Include ID and quantity. Use unit price. Check agreement with content_ids when both are used. |
+| content_type, num_items | String product or product_group matching the feed, integer unit sum. Check the Pixel reference for catalog requirements per event. |
+| search_string, content_name, content_category | Optional sanitized strings. Do not invent IDs for checkout or wishlist. |
+
+Pixel matching is optional. Only for authorized Purchase, enable advancedMatching and map em and ph using the verified browser template's auto-hashing inputs. Use trimmed lowercase email and country-code phone digits. The consent placeholder requires an actual CMP mapping of the expected type. Check automatic matching separately.
+
+For website CAPI send event_name, integer Unix event_time in seconds, action_source website, a sanitized event_source_url, user_data with the actual client_user_agent and permitted match keys, and custom_data for commerce. Hash normalized em and ph once on the server if needed. Keep genuine fbp, fbc, client_ip_address and client_user_agent unhashed. Never manufacture click IDs. Pixel fourth-argument eventID (template eventId) must equal server event_id for the same event name and dataset. Meta checks the pair within 48 hours. Test deduplication in Events Manager. A browser refresh alone does not prove deduplication.
+
+[Pixel events](https://developers.facebook.com/documentation/meta-pixel/reference) · [CAPI fields](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/v25.0) · [Custom data](https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/custom-data) · [Deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+
+Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
+
+Create or reuse this Custom JavaScript variable in EA - Core, `EA - Core - parse_number`. It returns a local parser. The second argument requests a unit count.
+
+```js
+function() {
+  return function(raw, units) {
+    if (typeof raw !== 'string' && typeof raw !== 'number') { return undefined; }
+    if (!/^\d+(?:\.\d+)?$/.test(String(raw))) { return undefined; }
+    var n = Number(raw);
+    if (!isFinite(n) || n > 9007199254740991) { return undefined; }
+    if (units && (n < 1 || n % 1 !== 0)) { return undefined; }
+    return n;
+  };
+}
+```
+
+For direct numeric mappings to raw price or checkout DLVs, use a Custom JavaScript wrapper like this one. Substitute the relevant raw variable in each wrapper. Map the wrapper to the tag field wherever the tables show that raw source.
+
+```js
+function() {
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_checkout_value}});
+}
+```
+
 Salla dataLayer shapes were captured from live Salla stores in 2026; every ID and customer value below is fictional. Template IDs (`cvt_…`) are the values seen when this was written — each build reads the real one from the installed template.
 
 ## WHAT YOU ARE BUILDING (fixed spec)
@@ -17,11 +65,11 @@ Salla dataLayer shapes were captured from live Salla stores in 2026; every ID an
 | `EA - Meta Pixel - Purchase` | Purchase | `Order Completed` | ✅ full |
 | *(conditional)* `EA - Meta Pixel - AddToCart - Bought Together` | AddToCart | `salla-bought-together::product.added` | only if the bought-together check fails |
 
-Fixed decisions — do not re-litigate:
+Defaults for the sample store
 - `content_ids` / `contents[].id` = Salla's numeric **product ID** (`0.id` on product events, `product_id` on orders). Flag that it must match the Meta catalog's retailer IDs.
 - Purchase **value = `0.prices.total`** — the amount the customer paid, incl. shipping (203 in the sample, not the 196 in `0.total`).
-- Advanced Matching uses the **plain** `customer.email` and `customer.phone`; Meta hashes them itself.
-- `optInMetaCAPI` = `false` on every tag. `consent` = `true`.
+- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
 - Purchase `eventId` = `0.order_id` — stable across thank-you page reloads and identical to the order ID every other platform gets.
 - AddToWishlist is sent **without** product data. Never borrow `0.id` from the data model for it (fact #14).
 
@@ -145,8 +193,8 @@ dataLayer.push({
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
 6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
 7. The `customer` object arrives only in the `purchase` push, which fires *before* `Order Completed` on the same page, so its fields are still in the data model when Order Completed fires. On product/cart/search pages the customer fields are normally **undefined** — expected.
-8. Salla sends email/phone **plain and hashed**. Verified by hashing sample values: `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
-9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; `0.subtotal` (203) is the fallback. `0.order_id` is a numeric string.
+8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
+9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
 10. Salla has **no `external_id`** for customers.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
@@ -216,9 +264,11 @@ DLV JSON shape (`«COREFOLDER»` = the ID of the `EA - Core` folder; with `bulkU
 `EA - Core - salla_currency`
 ```js
 function() {
-  var c = {{EA - Core - salla_item_currency}} || {{EA - Core - salla_event_currency}};
-  if (c && c !== 'undefined') { return String(c); }
-  return {{EA - Core - store_currency}};
+  var e = {{Event}};
+  var c = e === 'checkout::started' ? {{EA - Core - salla_event_currency}} :
+    (e === 'Product Viewed' || e === 'Order Completed') ? {{EA - Core - salla_item_currency}} :
+    {{EA - Core - store_currency}};
+  return typeof c === 'string' && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : undefined;
 }
 ```
 
@@ -233,20 +283,19 @@ function() {
 `EA - Core - salla_add_to_cart_value` — price × quantity, never the stale `0.value`
 ```js
 function() {
-  var price = Number({{EA - Core - salla_product_price}});
-  var qty = Number({{EA - Core - salla_product_quantity}}) || 1;
-  if (isNaN(price)) { return undefined; }
-  return Math.round(price * qty * 100) / 100;
+  var parse = {{EA - Core - parse_number}};
+  var price = parse({{EA - Core - salla_product_price}});
+  var qty = parse({{EA - Core - salla_product_quantity}}, true);
+  if (price === undefined || qty === undefined) { return undefined; }
+  return Number((price * qty).toFixed(2)); // SAR only. Adapt precision to currency.
 }
 ```
 
 `EA - Core - salla_order_value` — amount paid incl. shipping
 ```js
 function() {
-  var v = Number({{EA - Core - salla_order_prices_total}});
-  if (!v || isNaN(v)) { v = Number({{EA - Core - salla_order_subtotal}}); }
-  if (!v || isNaN(v)) { return undefined; }
-  return Math.round(v * 100) / 100;
+  var parse = {{EA - Core - parse_number}};
+  return parse({{EA - Core - salla_order_prices_total}});
 }
 ```
 
@@ -267,10 +316,11 @@ function() {
 `EA - Core - salla_order_num_items`
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var p = {{EA - Core - salla_order_products}};
   if (!p || !p.length) { return undefined; }
   var n = 0;
-  for (var i = 0; i < p.length; i++) { n += Number(p[i] && p[i].quantity) || 1; }
+  for (var i = 0; i < p.length; i++) { var q = parse(p[i] && p[i].quantity, true); if (!q) { return undefined; } n += q; }
   return n;
 }
 ```
@@ -384,12 +434,13 @@ Create what Meta uses from the foundation and is missing: all DLVs marked *all* 
 `EA - Meta Pixel - product_contents`
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var id = {{EA - Core - salla_product_id}};
   if (!id) { return undefined; }
   return [{
     id: String(id),
-    quantity: Number({{EA - Core - salla_product_quantity}}) || 1,
-    item_price: Number({{EA - Core - salla_product_price}}) || 0
+    quantity: parse({{EA - Core - salla_product_quantity}}, true),
+    item_price: parse({{EA - Core - salla_product_price}})
   }];
 }
 ```
@@ -397,6 +448,7 @@ function() {
 `EA - Meta Pixel - order_contents`
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var p = {{EA - Core - salla_order_products}};
   if (!p || !p.length) { return undefined; }
   var out = [];
@@ -404,7 +456,7 @@ function() {
     var it = p[i];
     var id = it && (it.product_id || it.id);
     if (!id) { continue; }
-    out.push({ id: String(id), quantity: Number(it.quantity) || 1, item_price: Number(it.price) || 0 });
+    out.push({ id: String(id), quantity: parse(it.quantity, true), item_price: parse(it.price) });
   }
   return out.length ? out : undefined;
 }
@@ -422,16 +474,8 @@ Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Bas
 {"type": "boolean",  "key": "useGA4Ecommerce",   "value": "false"},
 {"type": "template", "key": "eventName",         "value": "standard"},
 {"type": "template", "key": "standardEventName", "value": "<MetaEventName>"},
-{"type": "template", "key": "consent",           "value": "true"},
-{"type": "boolean",  "key": "advancedMatching",  "value": "true"},
-{"type": "list", "key": "advancedMatchingList", "list": [
-  {"type": "map", "map": [
-    {"type": "template", "key": "name",  "value": "em"},
-    {"type": "template", "key": "value", "value": "{{EA - Core - salla_customer_email}}"}]},
-  {"type": "map", "map": [
-    {"type": "template", "key": "name",  "value": "ph"},
-    {"type": "template", "key": "value", "value": "{{EA - Core - salla_customer_phone}}"}]}
-]},
+{"type": "template", "key": "consent",           "value": "{{Approved Meta consent}}"},
+{"type": "boolean",  "key": "advancedMatching",  "value": "false"},
 {"type": "template", "key": "objectPropertiesFromVariable", "value": "false"},
 {"type": "list", "key": "objectPropertyList", "list": [ /* per tag */ ]},
 {"type": "boolean", "key": "optInMetaCAPI",     "value": "false"},
@@ -471,9 +515,10 @@ Notes to put on the partial tags:
 Only if the bought-together check showed **no** `Product Added`. Create `EA - Meta Pixel - bt_contents` (folder Meta):
 ```js
 function() {
+  var parse = {{EA - Core - parse_number}};
   var id = {{EA - Core - salla_bt_product_id}};
   if (!id) { return undefined; }
-  return [{ id: String(id), quantity: 1, item_price: Number({{EA - Core - salla_bt_product_price}}) || 0 }];
+  return [{ id: String(id), quantity: 1, item_price: parse({{EA - Core - salla_bt_product_price}}) }];
 }
 ```
 Tag `EA - Meta Pixel - AddToCart - Bought Together`, `standardEventName` `AddToCart`, trigger `salla-bought-together::product.added`, properties: content_type=`product`, content_ids=`{{EA - Core - salla_bt_product_ids}}`, contents=`{{EA - Meta Pixel - bt_contents}}`, content_name=`{{EA - Core - salla_bt_product_name}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_bt_product_price}}`. Quantity is assumed 1 — the widget push has no added-quantity field (`0.product.quantity` is stock, not cart quantity).
@@ -492,12 +537,12 @@ State: IDs used, template ID, created vs reused, live-site check results (dataLa
 2. **One source per action.** `Order Completed` for purchase; `Product Viewed` / `Product Added` — never the legacy `detail` / `addToCart` / `removedFromCart` duplicates.
 3. **Custom-named dataLayer.** Check the `l=` parameter in Step 2. A mismatch means zero events and no error anywhere.
 4. **Native Salla pixel (fact #11).** Non-null `store.facebook_pixel_id` = double counting.
-5. **"Duplicate Pixel ID" console warning is normal.** The Meta template re-runs `fbq('init')` on each tag to refresh advanced matching. Confirm with `fbq.getState().pixels` — one entry means one pixel.
+5. **Investigate duplicate Pixel ID warnings.** The Meta template re-runs `fbq('init')` on each tag to refresh advanced matching. Confirm with `fbq.getState().pixels` — also count actual event requests.
 6. **`optInMetaCAPI` defaults to `true`** — it authorises Meta to set up a CAPI integration on the client's behalf. Always `false`.
 7. **`update` replaces the whole entity** — send the complete object plus current `fingerprint`.
 8. **GTM resolves variables by name.** Renaming doesn't update `{{...}}` references.
 9. **Rate limit:** ~5+ writes/minute returns `429 Quota exceeded`. Transient — wait and retry.
-10. **Browser verification:** tracking requests are often POST/`fetch`; Resource Timing doesn't show their bodies. Use the Meta Pixel Helper or hook `fetch`/`sendBeacon`.
+10. **Browser verification:** tracking requests are often POST/`fetch`; Resource Timing doesn't show their bodies. Inspect Network payloads and the Pixel Helper.
 
 ---
 
@@ -509,8 +554,8 @@ State: IDs used, template ID, created vs reused, live-site check results (dataLa
 - Heart a product on a category page: AddToWishlist fires with **no** product attached.
 - Meta Pixel Helper: no warnings beyond the expected duplicate-init notice.
 - Events Manager → Test Events: Purchase value = amount paid incl. shipping; currency SAR.
-- Reload the thank-you page: Meta should dedupe on `eventId` = order ID.
-- Events Manager → Purchase → Advanced Matching shows email/phone **matched**.
+- Reload the thank-you page: verify the source suppresses repeat sends. Check Pixel/CAPI dedup separately.
+- Events Manager → Purchase → if authorized, check matching diagnostics separately from event receipt.
 - Commerce Manager → Catalog: one `content_ids` value resolves to a product.
 - Salla dashboard → Integrations: Meta Pixel field empty.
 

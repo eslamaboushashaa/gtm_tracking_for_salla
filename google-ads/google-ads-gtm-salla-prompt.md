@@ -1,0 +1,58 @@
+# Google Ads through GTM for Salla
+
+Set up Google Ads for a Salla store in an unpublished workspace. Read the reference before starting. For audit-only requests skip all writes and use Preview.
+
+## Inputs
+
+- Authorized store URL, GTM account, web container and workspace
+- Ads conversion owner, action ID and label per goal, revenue policy and enhanced conversions scope
+- Delivery route and, for server delivery, the server container, tagging URL and workspace
+- Approved actions, consent policy, store currency, catalog key and test checkout method
+
+Resolve inputs from the approved brief and verified configuration. Stop on an account mismatch. Ask for missing decisions. Never request credentials in chat.
+
+## Workflow
+
+1. Capture a read-only baseline of existing tags, variables, triggers, duplicates and routes. Check live Salla pushes using a safe test session. Never export personal data.
+2. Use the authorized draft workspace. Only create one if the build calls for it. Reuse matching EA - Core variables and exact case-sensitive EA - Trigger - <Salla event> triggers after checking conditions and types. Use EA - Google Ads for the platform folder and tag prefix. Put destination IDs in constants. Record the source, trigger and purpose in notes. Leave existing unrelated assets untouched.
+3. Apply the reference event and field mappings. Set consent defaults before measurement and propagate updates to the server. Check analytics_storage, ad_storage, ad_user_data and ad_personalization against the approved policy. Distinguish basic blocking from advanced cookieless pings. If unknown, keep the affected build blocked.
+4. Compile the drafts, then connect Preview. Trigger each action once and wait at least two seconds. Compare the current push, variables, firing conditions, Network, server requests, outgoing vendor payload and platform diagnostics. Include a negative control, a second intentional action, a reload and denied consent. Only use an approved test purchase.
+5. Report created and reused entities, test evidence per event, unverified stages and blockers. Never publish, create a version, alter account goals or place a live order.
+
+[Consent in server GTM](https://developers.google.com/tag-platform/tag-manager/server-side/consent-mode) · [Preview](https://developers.google.com/tag-platform/tag-manager/server-side/debug)
+
+# REFERENCE — Google Ads conversions for Salla
+
+## Delivery and triggers
+
+1. Confirm Ads customer, conversion owner including manager-account tracking, action name, source, conversion ID and case-sensitive label from the tag setup. Check primary vs secondary, campaign goal use, counting method and dynamic value settings. Flag simultaneous native and GA4-imported primary purchases for the same outcome. Never change bidding or live goals in this workflow.
+2. Inventory Salla integration, Google tags, linkers and conversion tags in both containers. Use one delivery route per action. Keep Google click identifiers through authorized redirects and checkout domains. Inspect real landing parameters and linker cookies under the applicable consent state. Do not fabricate ad clicks.
+3. For server-side tagging, route the existing web Google tag via server_container_url. Send a single GA4 purchase event from Order Completed. Reuse the existing event where possible. Confirm the intended GA4 client claims it in server Preview. Configure a server Conversion Linker for the relevant page traffic. Use a server Google Ads Conversion Tracking tag scoped to the intended client, stream and exact purchase event. Map the action ID and label. Verify automatically read ecommerce values and override only where the approved Ads definition differs.
+4. For browser-only delivery use the web Google tag, appropriate linker coverage and a web Ads Conversion Tracking tag with the same field checks. During migration Google's guidance is to retire equivalent browser conversion tags once the server route passes. Propose changes to existing tags separately. Do not rely on two simultaneous tags, even with transaction IDs. Google deduplicates the same ID within one conversion action. Separate actions do not share that protection. The multi-source beta concerns eligible uploads.
+5. Map other approved goals individually. Product Added means an add succeeded. checkout::started means entry to checkout. Neither is a purchase. Avoid generic clicks and URL-only success tests. Keep dynamic remarketing separate from conversion actions. For retail remarketing verify items[].id matches the Merchant Center offer and google_business_vertical is retail.
+6. Check both Previews, vendor request, response, Ads Tag Assistant and action diagnostics. Record enhanced conversion diagnostics separately. A verified tag cannot prove an attributed conversion without a qualifying ad interaction.
+
+## Payload and privacy checks
+
+| Field | Mapping and test |
+|---|---|
+| Conversion ID and label | Use exact values from the action in the format expected by the installed tag. Never substitute the customer ID or GA4 G- ID. |
+| transaction_id | String from 0.order_id. Reject blank, constant, personal or recycled values. Preserve across retries. |
+| value | Finite number in major units. For paid-total reporting parse 0.prices.total after checking the decimal format. Reject empty, null, booleans and malformed input. Preserve genuine zero. Never silently use the default value for a missing order total. |
+| currency | Uppercase three-letter ISO string from the confirmed order |
+| items if cart reporting enabled | Array with string id for direct Ads or item_id for GA4 source, numeric unit price excluding tax, shipping and transaction-level discounts, integer quantity. Verify product vs variant against the feed. Check order discount and feed settings where applicable. |
+
+For two units at 98 SAR with 7 shipping and zero tax, GA4 value is 196. When Ads optimizes to paid total, send 203 to Ads. Pass a separate numeric ads_order_total to the tagging server and bind an Event Data variable to the conversion value override. Exclude this extra parameter from GA4 dispatch. Compare the resolved tag and final request. Do not alter the GA4 merchandise value to change Ads reporting.
+
+```json
+{"transaction_id":"TEST-0042","value":203,"currency":"SAR","items":[{"id":"0012","price":98,"quantity":2}]}
+```
+
+### Enhanced conversions for web
+
+- Confirm eligibility, accepted terms, account configuration, collection method, consent and matching purpose first. Check ad_user_data and the applicable storage and personalization signals. Never route identifiers to ordinary analytics parameters or arbitrary tags.
+- For an authorized conversion use the dedicated User-Provided Data variable and Google's documented user_data route. Match the earlier Salla customer push to this order before use. Prefer a verified first-party email, optionally phone. Omit unavailable fields. Do not use payment objects, unverified name hashes or customer.name. Only enable an address group with approved complete source fields meeting Google's requirements.
+- Choose one method. A supported Google tag can normalize and hash raw email and E.164 phone in its dedicated fields. For prehashed input trim and lowercase email and remove dots in the local part only for gmail.com and googlemail.com. Normalize phone to E.164 including + and country code. Hash once using SHA-256 hex and use sha256_email_address and sha256_phone_number where supported. A digits-only Salla phone hash cannot represent the plus-prefixed input. Do not assume an email hash used Gmail normalization.
+- Check the browser transport, server transformations and outgoing Ads request for leakage. Verify match fields by presence and format only. Keep account IDs and keys out of public examples.
+
+[Server setup and enhanced conversions](https://developers.google.com/tag-platform/tag-manager/server-side/ads-setup) · [Enhanced conversion fields](https://support.google.com/google-ads/answer/13262500) · [Transaction values](https://support.google.com/google-ads/answer/6095947) · [Cart fields](https://support.google.com/google-ads/answer/14943675) · [Duplicate actions](https://support.google.com/google-ads/answer/6386790) · [Multi-source](https://support.google.com/google-ads/answer/17111689) · [Diagnostics](https://support.google.com/google-ads/answer/10989978)
