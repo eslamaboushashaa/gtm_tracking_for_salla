@@ -29,7 +29,7 @@ for d in */skill/*/; do cp -r "$d" ~/.claude/skills/; done
 
 - Tags `EA - <Platform> - <event>`, with the platform's own event name. Change the `EA` prefix to your own if you fork this.
 - Pixel IDs live only in a Constant variable, never hardcoded in a tag.
-- Use Salla's `Order Completed` as the single purchase source after verifying the store. GA4 reports merchandise excluding tax and shipping. Document the approved Ads revenue basis. OpenAI uses integer minor units.
+- Use Salla's `Order Completed` as the single purchase source after verifying the store. By default GA4 reports net merchandise in `value`. [Reconcile the receipt](ga4/skill/ga4-gtm-salla/reference.md#reconcile-the-receipt-before-choosing-a-purchase-value) and keep the order total and charges separate. Document the approved Ads revenue basis. OpenAI uses integer minor units.
 - [Run the pre-publication audit](audit/README.md) after every build. Verify consent, event types, actual transport, platform receipt and deduplication. Keep client evidence out of this repository.
 
 ## Notes

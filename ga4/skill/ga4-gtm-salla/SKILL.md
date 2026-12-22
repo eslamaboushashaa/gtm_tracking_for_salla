@@ -18,6 +18,8 @@ Set up GA4 for a Salla store in an unpublished workspace. Read the reference bef
 
 Resolve inputs from the approved brief and verified configuration. Stop on an account mismatch. Ask for missing decisions. Never request credentials in chat.
 
+Confirm whether the merchant needs a separate gross order total or explicitly requests a nonstandard gross purchase value. Record the agreed treatment of tax, shipping, COD fees and discounts.
+
 ## Workflow
 
 1. Capture a read-only baseline of existing tags, variables, triggers, duplicates and routes. Check live Salla pushes using a safe test session. Never export personal data.

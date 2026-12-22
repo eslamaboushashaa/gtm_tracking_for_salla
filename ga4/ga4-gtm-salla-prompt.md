@@ -11,6 +11,8 @@ Set up GA4 for a Salla store in an unpublished workspace. Read the reference bef
 
 Resolve inputs from the approved brief and verified configuration. Stop on an account mismatch. Ask for missing decisions. Never request credentials in chat.
 
+Confirm whether the merchant needs a separate gross order total or explicitly requests a nonstandard gross purchase value. Record the agreed treatment of tax, shipping, COD fees and discounts.
+
 ## Workflow
 
 1. Capture a read-only baseline of existing tags, variables, triggers, duplicates and routes. Check live Salla pushes using a safe test session. Never export personal data.
@@ -37,7 +39,7 @@ This section governs every add example below. Create `EA - Core - action_quantit
 - Configure one Google tag for the intended stream on Initialization, once per page, after consent defaults. Verify the first ecommerce event on a cold page and a late-loaded container. Avoid a second automatic page view. Priorities alone cannot order different GTM events.
 - Use the full current cart for `view_cart` and `begin_checkout`. A Cart Viewed product's price may be a line total. Two units showing 40 on that line must contribute 40, not 80. Confirm the price basis against the cart. Use the signed change rule above for cart controls. Full deletion uses the previous line's remaining units.
 - On hosted checkout, verify a successful `cart::submitted` and next step checkout for the same attempt. Prefer an exact event ID. Raw pushes can lack GTM's ID. Test interleaved failed and successful attempts. Keep one checkout source.
-- Send actual numeric purchase tax and shipping separately. Exclude tax, shipping and COD fees from merchandise value. For a 10 unit sold for 8 use numeric price 8 and unit discount 2. Allocate a confirmed order discount once across eligible lines. Keep precision until the end and reconcile the rounded sum of price times quantity to value. Omit unknown discount. Coupon codes are strings.
+- Send actual numeric purchase tax and shipping separately. Exclude tax, shipping and COD fees from merchandise value. For a 10 unit sold for 8 use numeric price 8 and unit discount 2. Allocate a confirmed order discount once across eligible lines. Keep precision until the end and reconcile the rounded sum of price times quantity to the merchandise amount. Omit unknown discount. Coupon codes are strings.
 - Send `payment_type` with a real `add_payment_info` step. If only the receipt exposes the method, use an allowlisted purchase parameter such as `payment_type` and register an event-scoped custom dimension if needed. Never manufacture a payment step or send card details.
 - Check the actual GA4 GET query and POST body for db, gender, raw identifiers and contact fields. Check inherited parameters, page and referrer URLs even when server Event Data looks clean. Keep advertising data out of GA4. Investigate any intentional User-ID separately.
 
@@ -76,16 +78,33 @@ This section governs every add example below. Create `EA - Core - action_quantit
 
 ## Payload and privacy checks
 
+### Reconcile the receipt before choosing a purchase value
+
+Use the [GA4 purchase definition](https://developers.google.com/analytics/devguides/collection/ga4/reference/events#purchase) by default. Send net merchandise in `value`. Send the full amount due in `order_total` if the merchant needs it. A COD order can be accepted while payment is still outstanding.
+
+| Receipt component | Candidate field on the current Order Completed push | Example in SAR |
+|---|---|---:|
+| Merchandise after discounts | Reconciled sum of discounted item prices times quantities | 90.00 |
+| Shipping after shipping discount | `0.prices.shipping_cost` less any separately verified shipping discount | 12.00 |
+| COD fee before tax | `0.prices.cod_cost` | 6.00 |
+| Actual tax amount | `0.prices.tax_value` | 16.20 |
+| Amount due | `0.prices.total` | 124.20 |
+
+- Verify field meanings with the invoice for this theme. On some stores `0.total` represents merchandise and `0.subtotal` matches the full amount. Only use a fallback after demonstrating its meaning. Convert decimal strings or an object's verified amount to finite nonnegative numbers. Preserve real zero. Flag missing mandatory values instead of manufacturing zeros.
+- Default example uses `value=90`, `order_total=124.2`, `shipping=12`, `cod_fee=6`, `tax=16.2`, `currency="SAR"`. Confirm whether fees and item prices already include tax before adding components. Apply a discount once. Reconcile in minor units after retaining sufficient unit-price precision.
+- Only when the merchant explicitly chooses a nonstandard gross purchase value, map `value=124.2` and `items_subtotal=90`. Keep shipping, tax, COD fee, items and payment type separate. Reconcile line totals against `items_subtotal` in this mode. Do not add the components to gross revenue again. Document the change date, check any imported conversions and keep independent Ads conversion values on their approved basis. Never send a second purchase to represent the other amount.
+- Apply the choice only to purchase. Leave cart actions and checkout on their own verified merchandise basis. In Preview check zero shipping, prepaid and COD orders, discounted orders, missing totals and receipt reloads. Verify the actual GET or POST at the GA4 destination and expand the transaction and both item rows in DebugView. Register custom metrics separately only if authorized and needed for reporting.
+
 ### Salla checkout and revenue decisions
 
-These rules take priority over the sample mappings below. Confirm the store's reporting basis first. For ad platforms, choose either paid total or merchandise after discounts excluding tax and fees as agreed with the merchant. Keep it consistent across web and server. If using net merchandise, replace the sample paid-total mappings and reconcile line prices, units, VAT, shipping, fees and discount rounding. For GA4 use net merchandise. Check whether Salla's nested tax field is a rate. Validate the actual tax amount against the order. Never remove VAT twice.
+These rules take priority over the sample mappings below. Confirm the store's reporting basis first. For ad platforms, choose either paid total or merchandise after discounts excluding tax and fees as agreed with the merchant. Keep it consistent across web and server. If using net merchandise, replace the sample paid-total mappings and reconcile line prices, units, VAT, shipping, fees and discount rounding. For GA4 use net merchandise by default. Follow the receipt section for an explicitly approved exception. Check whether Salla's nested tax field is a rate. Validate the actual tax amount against the order. Never remove VAT twice.
 
 Verify the checkout signal in Preview. If checkout::started is absent on a hosted checkout, investigate cart::submitted on the cart page. Require a successful transition to checkout and a current cart snapshot. On stores that expose them, check boolean success and data.next_step.to on the same message. Capture the allowed cart fields before navigation. Reject failed submissions, stale state and simple button clicks. Choose one primary signal and test a flow where both are present. Replace the trigger and its dependent value, currency and item variables together. Do not leave both triggers counting the same entry.
 
 Verify the raw push and GTM's merged values separately. Do not assume the raw object contains the same gtm.uniqueEventId as Preview or that they have the same type. If using a normalized event, emit it only from the accepted response and limit it to approved fields. A successful unit test with an invented event ID cannot establish runtime behavior.
 
 - Require a real items array for item-based events, up to 200 objects. Each needs a string item_id or item_name. Prefer both. Map product_id on order lines to the same catalog key used on views. Keep SKU leading zeros. item_brand, item_variant, item_category and coupon are strings. index is numeric.
-- For monetary events use numeric value = sum of discounted unit price × quantity for affected lines. Exclude tax and shipping from purchase value and send them separately as numbers. Supply uppercase ISO 4217 currency at event level with value. Item discount is the unit discount amount. Do not subtract it twice. Resolve order-level discounts, inclusive VAT and COD fees against Salla before declaring parity.
+- For standard GA4 reporting use numeric value = sum of discounted unit price × quantity for affected lines. Exclude tax and shipping from purchase value and send them separately as numbers. Supply uppercase ISO 4217 currency at event level with value. Item discount is the unit discount amount. Do not subtract it twice. Resolve order-level discounts, inclusive VAT and COD fees against Salla before declaring parity.
 - Validate decimal strings before Number conversion. Reject empty, null, boolean, malformed or non-finite inputs. Keep zero and use currency precision. Use positive integer counts for physical units. Missing GA4 quantity defaults to one only when that matches the actual action.
 - Purchase transaction_id is a stable, unique, nonempty string without personal data. Suppress reloads and retries at source. GA4 purchase deduplication does not justify duplicating other browser and server events.
 
