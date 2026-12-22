@@ -62,7 +62,7 @@ Then ask it to set up the ChatGPT Ads pixel for your Salla store and give it the
 
 - Amounts are sent as integers in minor units (296 SAR → `29600`), as OpenAI requires.
 - Purchases fire only on `Order Completed`, with the order ID as `event_id`, so they are never double-counted.
-- Purchase value is the amount paid including shipping.
+- The sample ad reporting policy uses the paid amount including shipping.
 - Add-to-cart value is price × quantity, because Salla leaves a stale `value` in the dataLayer.
 - Customer matching uses only the SHA-256 email and phone that Salla already provides. No raw personal data is read.
 - Names follow `EA - <Platform> - <event>`; the Pixel ID lives only in the constant `EA - OpenAI - pixel_id`.

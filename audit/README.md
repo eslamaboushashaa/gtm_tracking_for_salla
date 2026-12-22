@@ -81,6 +81,14 @@ Use the actual configured trigger inventory. For each row also test an action th
 - Verify denied, granted and withdrawn consent. Inspect automatic matching, enhanced measurement, client and server transformations, click IDs and the actual vendor request. Report only field presence and normalization status. Check redirects, titles, referrers and query strings for leaks.
 - Compare two separate intentional adds and a retry. Each add needs its own ID and each retry retains the original. Verify duplicate suppression after refresh separately from cross-channel matching.
 
+## Catch false positives before sign-off
+
+1. Record the last draft edit and restart both Previews after changes. Verify a distinctive resolved value or trigger in the new build. Keep historical orders separate from the refreshed run.
+2. Check a successful checkout alongside a failed attempt. If the store leaves the tagged domain, preserve Network and compare cart::submitted, checkout::started and the actual navigation. A generic automatic button event is not evidence of checkout. Inspect each condition under Tags Not Fired. Compare raw and merged success, transition target and event ID types without saving customer data.
+3. Check browser callbacks and server requests together. A conversion linker firing alone does not prove an Ads conversion. A callback, redirect and measurement request can belong to a single conversion. For GA4 check final event parameters and item lines after server transformations.
+4. Compare match-field availability at the purchase event and after customer initialization. Exclude empty strings, hashes of empty inputs and stale users. Test the approved guest fallback, payment statuses and cross-channel ID reuse. Verify the cart and wishlist are restored after the test.
+5. Test both valid and malformed fixtures locally, then repeat against the actual draft. Mark unit-only coverage as unverified in Preview.
+
 ## Required audit output
 
 Record environment, time zone, test window, verified IDs, workspace versions and consent state in a private report. Use one row per trigger and destination. Attach only sanitized evidence. Keep order or event references pseudonymous.

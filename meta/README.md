@@ -47,7 +47,7 @@ Then ask Claude Code to set up the Meta Pixel for a Salla store.
 ## What the workflow gets right
 
 - Purchases fire only on `Order Completed` — never also on Salla's `purchase` or `mobile::order.placed` pushes, which describe the same order.
-- Purchase value is the amount paid including shipping (`0.prices.total`).
+- The sample ad reporting policy uses the paid amount including shipping (`0.prices.total`).
 - Add-to-cart value is price × quantity, because Salla leaves a stale `value` in the dataLayer.
 - Wishlist events are sent without product data, because Salla's push has none — never with a guessed product.
 - Nothing reads the customer's name or the Apple Pay payment token.
