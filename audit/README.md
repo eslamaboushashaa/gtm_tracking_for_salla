@@ -73,6 +73,29 @@ Use the actual configured trigger inventory. For each row also test an action th
 | Snap | Pixel price vs server value, item_ids vs content_ids, client_dedup_id vs event_id and transaction_id vs order_id | Pixel Helper, Events Manager and CAPI validation results |
 | OpenAI | Integer minor units at both levels, matching pixel, event name and event_id. Only verified hashes in init.user. | Event Stream. Test events can affect normal analytics. |
 
+## Required regression fixtures
+
+| Input at 10 per unit | Exactly one expected action unless marked none |
+|---|---|
+| First single add, then another single add of the same variant | Two add events in total, each quantity 1 and value 10, distinct event IDs |
+| Open cart with two units | view_cart, quantity 2, value 20 |
+| Change 2 to 4 | add_to_cart, quantity 2, value 20 |
+| Change 4 to 3 | remove_from_cart, quantity 1, value 10 |
+| Delete the remaining line | remove_from_cart, quantity 3, value 30 |
+| Failed mutation, mirror snapshot, reload or purchase reset | No extra add or remove |
+| Net total 60.52 across three equal units | Rounded sum 60.52. Three units rounded to 20.17 each fail by 0.01 |
+| Two units priced 10 with 4 total merchandise discount | GA4 price 8, discount 2, quantity 2, value 16, tax separate |
+
+Capture a separate result for browser, server and platform for each row. Verify the Google tag precedes the first GA4 event. Inspect GA4 GET and POST for leaked matching fields and custom parameters, Ads Boolean and numeric types after transport, and Meta phone normalization and event_time seconds. Include mixed numbered and unnumbered checkout attempts. Refresh without a new purchase push verifies the page only. Replay the same order in an isolated fixture to test the actual guard.
+
+## Reconcile web and webhook events
+
+[Stape's Salla integration](https://stape.io/helpdesk/documentation/how-to-set-up-salla-app-for-sgtm) describes purchase and refund. Verify any cancellation source separately. Inspect the claimed path and authenticated sender, signed payload or approved verification mechanism, status, store, time and order key. Redact payloads. A new order may be unpaid.
+
+- Join by store and stable internal order ID. Separate the display reference. Use an approved short-lived store for the pending join. Carry allowed consent and attribution from the web event, confirmed financial state from the backend, and the original timestamp. Never infer consent from a webhook.
+- Choose one dispatcher per destination. Test either arrival order, no browser, late delivery, concurrent retries, unauthorized input and duplicate messages. Use durable atomic claims per store, order, action and destination. Allow bounded fallback with a defined retry policy. Do not forward a second purchase to enrich an already dispatched event.
+- Distinguish cancellation, refund and partial refund. Only reverse an eligible recorded purchase using the destination's supported workflow. For GA4 refund use the original transaction_id and refunded items and quantities when known. Deduplicate by distinct refund ID. Never synthesize a negative Meta Purchase. Do not cancel a real order for testing without specific permission.
+
 ## Salla regression cases
 
 - Test each actual trigger and exception, including custom events outside the table. Confirm All Pages and initialization ordering. Test quick add, product detail, bought-together, wishlist failure, repeated search pushes, guest vs authorized signed-in checkout and separate checkout domains where available.

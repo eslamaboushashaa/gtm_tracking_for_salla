@@ -28,7 +28,7 @@ The Salla dataLayer, the OpenAI pixel rules and all tag code live in the REFEREN
 |---|---|---|
 | `page_viewed` | every page load | — |
 | `contents_viewed` | `Product Viewed` | product, amount, currency |
-| `items_added` | `Product Added` | product, amount (price × quantity), currency |
+| `items_added` | `Product Added` | product, amount (unit price × action quantity), currency |
 | `checkout_started` | `checkout::started` | amount, currency (Salla sends no products) |
 | `order_created` | `Order Completed` | products, amount paid, currency, `event_id` = order ID, hashed email/phone |
 
@@ -98,7 +98,7 @@ Container and workspace · the five tags with the trigger each uses (reused or n
 |---|---|
 | Sending `amount: 296` for 296 SAR | Integer **minor units**: `29600`. Use the amount variables. |
 | Purchase tag also on `purchase` or `mobile::order.placed` | `Order Completed` is the only purchase source. The others double-count. |
-| Reading `0.value` for add to cart | It is left over from `Product Viewed`. Use price × quantity. |
+| Reading `0.value` for add to cart | It is left over from `Product Viewed`. Use unit price × action quantity. |
 | No currency on `Product Added` | That push has none. Use `EA - Core - salla_currency`, which falls back to the store currency. |
 | Raw `customer.email` / `customer.phone` / `customer.name` in a tag | Only `customer.email_hashed` and `customer.phone_hashed`, in `init`, never in `measure`. |
 | `customer.phone_with_plus_hashed` | Wrong normalisation for OpenAI. Use `customer.phone_hashed`. |
@@ -114,6 +114,15 @@ Container and workspace · the five tags with the trigger each uses (reused or n
 ---
 
 # REFERENCE — ChatGPT Ads (OpenAI) pixel on Salla
+
+## Quantity per successful action
+
+This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
+
+1. Inspect the raw messages for two separate single-unit adds of the same line. Some themes expose the requested quantity in `cart::before.add.item` under `payload.data` as pairs of key and value. Match the product, options and operation to the corresponding successful `Product Added`. Never fire on the intent alone. Discard on failure or stale/mismatched intent.
+2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
+3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
+4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
 
 ## Payload and privacy checks
 
@@ -329,13 +338,13 @@ function() {
 }
 ```
 
-`EA - OpenAI - product_amount` (price × quantity; never reads `0.value`):
+`EA - OpenAI - product_amount` (unit price × action quantity; never reads `0.value`):
 
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
   var price = parse({{EA - Core - salla_product_price}});
-  var qty = parse({{EA - Core - salla_product_quantity}}, true);
+  var qty = parse({{EA - Core - action_quantity}}, true);
   if (price === undefined || !qty) { return undefined; }
   return Math.round(price * qty * {{EA - OpenAI - minor_unit_factor}});
 }
@@ -351,7 +360,7 @@ function() {
   var item = {
     id: String(id),
     content_type: 'product',
-    quantity: parse({{EA - Core - salla_product_quantity}}, true)
+    quantity: parse({{EA - Core - action_quantity}}, true)
   };
   var name = {{EA - Core - salla_product_name}};
   if (name) { item.name = String(name); }

@@ -1,5 +1,14 @@
 # REFERENCE — TikTok Pixel via GTM on Salla
 
+## Quantity per successful action
+
+This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
+
+1. Inspect the raw messages for two separate single-unit adds of the same line. Some themes expose the requested quantity in `cart::before.add.item` under `payload.data` as pairs of key and value. Match the product, options and operation to the corresponding successful `Product Added`. Never fire on the intent alone. Discard on failure or stale/mismatched intent.
+2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
+3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
+4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
+
 ## Payload and privacy checks
 
 ### Salla checkout and revenue decisions
@@ -198,7 +207,7 @@ dataLayer.push({
 
 **Facts that drive every Salla build:**
 1. **Product and order data sit under the key `"0"`.** DLV paths are `0.id`, `0.price`, `0.order_id`, `0.prices.total`.
-2. **Salla never clears `"0"` between pushes.** GTM merges each push into its data model, so a field from an earlier push survives into a later one unless overwritten. Example: `0.value` from `Product Viewed` is still there when `Product Added` fires. **Always compute from fields present in the current push** — add-to-cart value is `price × quantity`, never `0.value`.
+2. **Salla never clears `"0"` between pushes.** GTM merges each push into its data model, so a field from an earlier push survives into a later one unless overwritten. Example: `0.value` from `Product Viewed` is still there when `Product Added` fires. **Always compute from fields present in the current push** — add-to-cart value is `unit price × action quantity`, never `0.value`.
 3. `Product Added` has **no currency** and sends **quantity as a string** (`"1"`). Cast with `Number()`.
 4. `checkout::started` carries **no product IDs or items**.
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
@@ -291,12 +300,12 @@ function() {
 }
 ```
 
-`EA - Core - salla_add_to_cart_value` — price × quantity, never the stale `0.value`
+`EA - Core - salla_add_to_cart_value` — unit price × action quantity, never the stale `0.value`
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
   var price = parse({{EA - Core - salla_product_price}});
-  var qty = parse({{EA - Core - salla_product_quantity}}, true);
+  var qty = parse({{EA - Core - action_quantity}}, true);
   if (price === undefined || qty === undefined) { return undefined; }
   return Number((price * qty).toFixed(2)); // SAR only. Adapt precision to currency.
 }
@@ -451,7 +460,7 @@ function() {
     content_id: String(id),
     content_type: 'product',
     price: parse({{EA - Core - salla_product_price}}),
-    quantity: parse({{EA - Core - salla_product_quantity}}, true)
+    quantity: parse({{EA - Core - action_quantity}}, true)
   };
   var n = {{EA - Core - salla_product_name}};
   if (n) { c.content_name = n; }

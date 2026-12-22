@@ -23,6 +23,23 @@ Resolve inputs from the approved brief and verified configuration. Stop on an ac
 
 # REFERENCE — Google Ads conversions for Salla
 
+## Quantity per successful action
+
+This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
+
+1. Inspect the raw messages for two separate single-unit adds of the same line. Some themes expose the requested quantity in `cart::before.add.item` under `payload.data` as pairs of key and value. Match the product, options and operation to the corresponding successful `Product Added`. Never fire on the intent alone. Discard on failure or stale/mismatched intent.
+2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
+3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
+4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
+
+## Validate Ads tag inputs after transport
+
+- For acquisition reporting use a Boolean `new_customer` when known. Leave unknown absent. Strictly map true and false tokens back to Booleans on the server if transport stringifies them. A nonempty string "false" is truthy in JavaScript.
+- The optional transaction discount is numeric. Omit it when already allocated to net unit prices. Never send a hardcoded string zero. For direct Ads cart data verify actual mapped `items.id` against the feed, numeric unit prices and integer quantities. Check the final conversion action, label, currency and transaction ID in diagnostics.
+- Verify one Google tag initialization before dependent events. Confirm any browser callbacks in Network after navigation. A server-side 200 alone cannot prove reporting or attribution.
+
+[New customer setup](https://support.google.com/google-ads/answer/12077475?hl=en) · [Cart data](https://support.google.com/google-ads/answer/14943675?hl=en)
+
 ## Delivery and triggers
 
 1. Confirm Ads customer, conversion owner including manager-account tracking, action name, source, conversion ID and case-sensitive label from the tag setup. Check primary vs secondary, campaign goal use, counting method and dynamic value settings. Flag simultaneous native and GA4-imported primary purchases for the same outcome. Never change bidding or live goals in this workflow.

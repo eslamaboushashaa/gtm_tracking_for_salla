@@ -1,5 +1,25 @@
 # REFERENCE — GA4 ecommerce for Salla
 
+## Quantity per successful action
+
+This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
+
+1. Inspect the raw messages for two separate single-unit adds of the same line. Some themes expose the requested quantity in `cart::before.add.item` under `payload.data` as pairs of key and value. Match the product, options and operation to the corresponding successful `Product Added`. Never fire on the intent alone. Discard on failure or stale/mismatched intent.
+2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
+3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
+4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
+
+## GA4 checks before enabling events
+
+- Configure one Google tag for the intended stream on Initialization, once per page, after consent defaults. Verify the first ecommerce event on a cold page and a late-loaded container. Avoid a second automatic page view. Priorities alone cannot order different GTM events.
+- Use the full current cart for `view_cart` and `begin_checkout`. A Cart Viewed product's price may be a line total. Two units showing 40 on that line must contribute 40, not 80. Confirm the price basis against the cart. Use the signed change rule above for cart controls. Full deletion uses the previous line's remaining units.
+- On hosted checkout, verify a successful `cart::submitted` and next step checkout for the same attempt. Prefer an exact event ID. Raw pushes can lack GTM's ID. Test interleaved failed and successful attempts. Keep one checkout source.
+- Send actual numeric purchase tax and shipping separately. Exclude tax, shipping and COD fees from merchandise value. For a 10 unit sold for 8 use numeric price 8 and unit discount 2. Allocate a confirmed order discount once across eligible lines. Keep precision until the end and reconcile the rounded sum of price times quantity to value. Omit unknown discount. Coupon codes are strings.
+- Send `payment_type` with a real `add_payment_info` step. If only the receipt exposes the method, use an allowlisted purchase parameter such as `payment_type` and register an event-scoped custom dimension if needed. Never manufacture a payment step or send card details.
+- Check the actual GA4 GET query and POST body for db, gender, raw identifiers and contact fields. Check inherited parameters, page and referrer URLs even when server Event Data looks clean. Keep advertising data out of GA4. Investigate any intentional User-ID separately.
+
+[GA4 event reference](https://developers.google.com/analytics/devguides/collection/ga4/reference/events) · [Analytics privacy](https://support.google.com/analytics/answer/6366371)
+
 ## Delivery
 
 1. Match property, web stream, measurement ID, domain, web container and, when applicable, tagging URL and server container. Inventory native Salla integrations, Google tag destinations, enhanced measurement and duplicate GTM snippets. Confirm the active dataLayer name. Compare the actual event sequence to the samples.
@@ -16,7 +36,7 @@
 | impressions | view_item_list | Verified ecommerce.impressions mapped to items, list name or ID if known |
 | Product Viewed | view_item | One item from 0.id, 0.name, 0.price and verified currency |
 | Products Searched | search | Sanitized search_term string. Check automatic view_search_results separately. |
-| Product Added | add_to_cart | 0.price × units added from 0.quantity. Ignore stale 0.value and legacy addToCart. Verify widget duplicate pushes. |
+| Product Added | add_to_cart | Verified unit price × action_quantity. Ignore stale 0.value and legacy addToCart. Verify widget duplicate pushes. |
 | Product Added to Wishlist | add_to_wishlist | Require a successful change and the actual item. Skip if the push lacks products and there is no reliable correlation. |
 | Confirmed cart removal | remove_from_cart | Removed units, never remaining stock or a zero remaining quantity |
 | Cart opened | view_cart | Current cart snapshot with all lines |
