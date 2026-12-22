@@ -20,6 +20,12 @@ This section governs every add example below. Create `EA - Core - action_quantit
 
 [GA4 event reference](https://developers.google.com/analytics/devguides/collection/ga4/reference/events) · [Analytics privacy](https://support.google.com/analytics/answer/6366371)
 
+## Verify Salla cart controls and enrichment
+
+- Compare the last successful full `cart::details.fetched` snapshot with the successful `cart::item.updated` or `cart::item.deleted` response under `data.cart.items`. Verify this shape on the current store. A `cart::updated` mirror may already contain the **new** state before the success event. Using it as the baseline would hide the change. Match the same cart and stable line ID including options. Avoid precision loss on long IDs.
+- Check whether a product-page intent visible in Preview can actually be read by the variable at run time. If unavailable, compare the successful line's post-add quantity with the last confirmed quantity for the same line. Verify two independent single adds and a multi-unit add. Track missing adds as failures even when no duplicates appear.
+- For [Stape Enricher](https://stape.io/helpdesk/documentation/enricher-power-up), compare the same browser request, server inbound request and outbound GA4 payload. Check automatic mode, consent and both ordinary and `enricher_` fields. Inspect batched bodies as well as query strings. A GTM exclusion on an unrelated key cannot establish privacy. A power-up change may affect the live server immediately. Get approval before changing it.
+
 ## Delivery
 
 1. Match property, web stream, measurement ID, domain, web container and, when applicable, tagging URL and server container. Inventory native Salla integrations, Google tag destinations, enhanced measurement and duplicate GTM snippets. Confirm the active dataLayer name. Compare the actual event sequence to the samples.

@@ -88,6 +88,12 @@ Use the actual configured trigger inventory. For each row also test an action th
 
 Capture a separate result for browser, server and platform for each row. Verify the Google tag precedes the first GA4 event. Inspect GA4 GET and POST for leaked matching fields and custom parameters, Ads Boolean and numeric types after transport, and Meta phone normalization and event_time seconds. Include mixed numbered and unnumbered checkout attempts. Refresh without a new purchase push verifies the page only. Replay the same order in an isolated fixture to test the actual guard.
 
+## Verify Salla cart controls and enrichment
+
+- Compare the last successful full `cart::details.fetched` snapshot with the successful `cart::item.updated` or `cart::item.deleted` response under `data.cart.items`. Verify this shape on the current store. A `cart::updated` mirror may already contain the **new** state before the success event. Using it as the baseline would hide the change. Match the same cart and stable line ID including options. Avoid precision loss on long IDs.
+- Check whether a product-page intent visible in Preview can actually be read by the variable at run time. If unavailable, compare the successful line's post-add quantity with the last confirmed quantity for the same line. Verify two independent single adds and a multi-unit add. Track missing adds as failures even when no duplicates appear.
+- For [Stape Enricher](https://stape.io/helpdesk/documentation/enricher-power-up), compare the same browser request, server inbound request and outbound GA4 payload. Check automatic mode, consent and both ordinary and `enricher_` fields. Inspect batched bodies as well as query strings. A GTM exclusion on an unrelated key cannot establish privacy. A power-up change may affect the live server immediately. Get approval before changing it.
+
 ## Reconcile web and webhook events
 
 [Stape's Salla integration](https://stape.io/helpdesk/documentation/how-to-set-up-salla-app-for-sgtm) describes purchase and refund. Verify any cancellation source separately. Inspect the claimed path and authenticated sender, signed payload or approved verification mechanism, status, store, time and order key. Redact payloads. A new order may be unpaid.
