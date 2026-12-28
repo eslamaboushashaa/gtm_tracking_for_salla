@@ -1,12 +1,12 @@
-# Snapchat (Snap) Pixel via GTM — Salla Stores — Reusable Prompt
+# TikTok Pixel via GTM — Salla Stores — Reusable Prompt
 
 Paste everything below the line into any LLM agent that has a **GTM MCP server** connected (a browser tool is optional but enables the live-store checks).
 Fill in the INPUTS in Step 0. Verify the actual store before building.
-(Claude Code users: install the skill in `skill/snap-pixel-gtm-salla/` instead — same workflow.)
+(Claude Code users: install the skill in `skill/tiktok-pixel-gtm-salla/` instead — same workflow.)
 
 ---
 
-You are setting up the Snapchat (Snap) Pixel on a Salla store through Google Tag Manager. Follow the workflow below step by step, in order. "The reference" means the REFERENCE section at the end of this prompt.
+You are setting up the TikTok Pixel on a Salla store through Google Tag Manager. Follow the workflow below step by step, in order. "The reference" means the REFERENCE section at the end of this prompt.
 
 
 ## WORKFLOW
@@ -19,7 +19,7 @@ Apply the **Payload and privacy checks** in the reference before using any examp
 
 ## Overview
 
-Verify this sample workflow against the current store: nine Snap Pixel tags on Snap's official "Snap Pixel" gallery template, each fed by exactly one Salla event. Snap is the only platform here with standard events for list views and logins, so it uses two Salla events the others don't. Confirm the mappings from Preview.
+Verify this sample workflow against the current store: one Custom HTML base tag plus six event tags on TikTok's official gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
 
 The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in the REFERENCE section at the end of this prompt. Read it before Step 1.
 
@@ -28,45 +28,43 @@ The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and th
 ```
 GTM account ............ <name or ID>
 GTM container .......... <name or GTM-XXXXXXX>
-Snap Pixel ID .......... <UUID, from Snapchat Ads Manager → Events Manager>
+TikTok Pixel ID ........ <20 characters, e.g. C4XXXXXXXXXXXXXXXXXX>
 ```
 
-If any is missing: ask for it and **stop**. No GTM reads, no browsing.
+Account or container missing: ask and **stop**. Pixel ID missing: ask once; if the user says to build anyway, build everything with every TikTok tag **paused** and say so first in the report — a live base tag with a fake ID runs `ttq.load('<garbage>')` on every page.
 
 ## What gets built
 
-| Tag | Snap `event_type` | Salla dataLayer event | Data |
+| Tag | TikTok event | Salla dataLayer event | Data |
 |---|---|---|---|
-| `EA - Snap Pixel - PAGE_VIEW` | PAGE_VIEW | All Pages (`2147479553`) — also initialises the pixel | — |
-| `EA - Snap Pixel - LIST_VIEW` | LIST_VIEW | `impressions` | product IDs on list pages |
-| `EA - Snap Pixel - VIEW_CONTENT` | VIEW_CONTENT | `Product Viewed` | full |
-| `EA - Snap Pixel - SEARCH` | SEARCH | `Products Searched` | search term |
-| `EA - Snap Pixel - ADD_TO_WISHLIST` | ADD_TO_WISHLIST | `Product Added to Wishlist` (success = true) | event only — Salla sends no product |
-| `EA - Snap Pixel - ADD_CART` | ADD_CART | `Product Added` | full |
-| `EA - Snap Pixel - START_CHECKOUT` | START_CHECKOUT | `checkout::started` | value + currency only |
-| `EA - Snap Pixel - PURCHASE` | PURCHASE | `Order Completed` | full, `transaction_id` + `client_dedup_id` = order ID |
-| `EA - Snap Pixel - LOGIN` | LOGIN | `auth::logged.in` (success = true) | — |
+| `EA - TikTok Pixel - Base Code` | loads `ttq`, sends Pageview | All Pages (`2147479553`), priority 100 | — |
+| `EA - TikTok Pixel - ViewContent` | ViewContent | `Product Viewed` | full |
+| `EA - TikTok Pixel - Search` | Search | `Products Searched` | search term (`query` + `search_string`) |
+| `EA - TikTok Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | event only — Salla sends no product |
+| `EA - TikTok Pixel - AddToCart` | AddToCart | `Product Added` | full |
+| `EA - TikTok Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | value + currency only |
+| `EA - TikTok Pixel - Purchase` | Purchase (or CompletePayment) | `Order Completed` | full, `order_id` + `event_id` = order ID |
 
-Plus, only if the store needs it: `EA - Snap Pixel - ADD_CART - Bought Together` (reference: bought-together check).
+Plus, only if the store needs it: `EA - TikTok Pixel - AddToCart - Bought Together` (reference: bought-together check).
 
 Defaults for the sample store
-- **Snap's template loads the pixel itself** (`snaptr('init')`); no base Custom HTML tag.
-- `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- **TikTok's template does not load the pixel.** The Custom HTML base tag is mandatory.
+- **Purchase event name**: TikTok renamed CompletePayment → Purchase for web on 1 May 2025 (legacy name still accepted). Use `Purchase` if the installed template's event dropdown offers it, otherwise `CompletePayment`. Never type a value the dropdown doesn't contain.
+- Manual contents: `enhance_ecomm: false`. Salla is not GA4-shaped; the auto-ecommerce toggle would send empty events.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - Purchase value = `0.prices.total`, the amount paid including shipping.
-- ADD_TO_WISHLIST carries no product data. Never fill it from `0.id`.
-- **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. ADD_BILLING built on it would count a fraction of payments, so it is deliberately not built.
-- **Never set `gateway_url`.**
+- AddToWishlist carries no product data. Never fill it from `0.id`.
+- **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
 
 ## Workflow
 
 Follow the REFERENCE → **PROCEDURE**, Steps 1–10, in order:
 
-1. Locate the container and create the workspace `EA - Snap Pixel` (Step 1).
-2. Live-site checks when a browser tool exists: dataLayer name, native Salla Snap integration (`store.snapchat_pixel_id`) or an `sc-static.net` script not loaded by GTM, search frequency, the `impressions` shape on a category page, bought-together check (Step 2). A native integration means double counting — stop and warn.
-3. Read the Snap Pixel template's tag type from `___INFO___` (Step 3).
+1. Locate the container and create the workspace `EA - TikTok Pixel` (Step 1).
+2. Live-site checks when a browser tool exists: dataLayer name, an existing `ttq` or `analytics.tiktok.com` script not loaded by GTM, search frequency, bought-together check (Step 2). An existing install means double counting — stop and warn.
+3. Read the TikTok template's tag type from `___INFO___` and its Purchase event name from the `event` dropdown (Step 3).
 4. Audit triggers, variables and tags — every page (Step 4).
-5. Folders → `EA - Core` foundation (create only what is missing) → Snap variables → tags (Steps 5–8).
+5. Folders → `EA - Core` foundation (create only what is missing) → TikTok variables → base tag → event tags (Steps 5–8).
 6. Verify, compile with `quickPreview`, report, stop (Steps 9–10).
 
 ## Hard rules
@@ -74,31 +72,32 @@ Follow the REFERENCE → **PROCEDURE**, Steps 1–10, in order:
 1. **Never publish and never create a container version.** Build, verify, report, stop.
 2. **Reuse before creating.** A Custom Event trigger for the same Salla event, or a Data Layer Variable on the same path, is reused whatever it is called (older builds use `ES - salla_*`).
 3. **Never rename, edit or delete anything that already existed.**
-4. **Naming:** tags `EA - Snap Pixel - <SNAP_EVENT_TYPE>` (Snap's own constants); Snap variables `EA - Snap Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
-5. **The Pixel ID lives only in `EA - Snap Pixel - pixel_id`.**
+4. **Naming:** tags `EA - TikTok Pixel - <TikTokEventName>`; TikTok variables `EA - TikTok Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
+5. **The Pixel ID lives only in `EA - TikTok Pixel - pixel_id`** — including inside the base Custom HTML.
 6. Every entity gets a folder and a `notes` value at creation time.
-7. Never read `payments::apple-pay.authorized.init` or send `customer.name`.
+7. Never read `payments::apple-pay.authorized.init` or send `customer.name`. First and last name come from the separate `first_name` and `last_name` fields, never from splitting the full name.
 
 ## Common mistakes
 
 | Mistake | What actually happens |
 |---|---|
-| Setting `gateway_url` | Pins the script URL against template updates and implies a Conversions API Gateway that doesn't exist. Leave it unset; the UI showing a default is cosmetic. |
-| Adding `uuid_c1` / `_scid` | Server-side (Conversions API) parameter. The browser pixel sets `_scid` itself. |
-| `item_ids` as `"1,2,3"` | Must be an array. Use the ID variables. |
+| No base tag ("the template will load it") | The template's `validate()` fails with `ttq not found`; nothing is sent. |
+| `enhance_ecomm: true` | Reads `ecommerce.items`, which Salla doesn't have — empty events, and the `query` / `single_multi_product` fields are disabled. |
+| `contents` returning `[]` | Tells TikTok the cart is empty. The variables return `undefined` instead. |
 | Purchase also on `purchase` or `mobile::order.placed` | Every order counted two or more times. `Order Completed` is the only source. |
-| ADD_CART price from `0.value` | Left over from `Product Viewed`. Use `EA - Core - salla_add_to_cart_value`. |
-| Trusting LIST_VIEW without checking `impressions` | No raw sample of that push exists. Confirm `ecommerce.impressions[].id` in Preview or the browser first. |
+| AddToCart value from `0.value` | Left over from `Product Viewed`. Use `EA - Core - salla_add_to_cart_value`. |
+| Hashed mode with plain values (or the reverse) | Match rate collapses silently. Check the hashing mode against the supplied fields. |
+| Publishing with a placeholder Pixel ID | Every page loads a broken pixel. Pause the tags until the real ID exists. |
 | `update` with a partial object | `update` replaces the entity. Send the full object plus the current `fingerprint`. |
 | Reading `gtm_template list` or `quickPreview` into context | Both are 100k+ characters. Save and search the file. |
 
 ## Report
 
-Container, workspace and folder IDs · template ID used · created versus reused · live-site check results (or which checks could not run), including the `impressions` shape · the partial events and why · that `gateway_url` was left untouched · "nothing is published". Then stop.
+Container, workspace and folder IDs · template ID and the Purchase event name used (and why) · created versus reused · live-site check results (or which checks could not run) · the partial events and why · that the base snippet should be diffed against TikTok Events Manager → Install Code Manually · whether tags were left paused for a missing Pixel ID · "nothing is published". Then stop.
 
 ---
 
-# REFERENCE — Snap Pixel via GTM on Salla
+# REFERENCE — TikTok Pixel via GTM on Salla
 
 ## Quantity per successful action
 
@@ -125,19 +124,18 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 - Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
 - If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
 
-| Pixel input | CAPI v3 equivalent |
+| Field | Expected at runtime |
 |---|---|
-| price as numeric event total, currency string | custom_data.value as number, required for PURCHASE, and supported custom_data.currency string |
-| item_ids as array of catalog strings | custom_data.content_ids as string array. Check content_type against product or product_group. |
-| number_items as whole unit count | custom_data.num_items is documented as a string. Verify the actual template conversion. |
-| transaction_id string | custom_data.order_id string |
-| client_dedup_id string | top-level event_id string, identical for the same pixel and event name across both routes |
+| value, currency | Number in major units for the whole event, supported uppercase currency string. Two units at 19.5 give 39 SAR. |
+| contents | Array such as `[{"content_id":"0012","content_type":"product","price":19.5,"quantity":2}]`. Unit price is numeric and quantity is an integer. |
+| content_ids | For shopping ads verify the top-level plural key, preferably an array of catalog strings. Check the installed template output separately from nested content_id. Map missing required fields or mark shopping coverage incomplete. |
+| content_type, order_id, search_string | product for SKU or product_group for group ID, opaque order string and sanitized search text respectively. |
 
-Example for two units of item 0012 at 19.50 SAR. Pixel item_ids is `["0012"]`, price is 39 and number_items is 2. Verify the same total and two units on the server. The cross-channel ID window is 48 hours.
+For authorized Purchase only, a verified auto-hashing template can accept hash mode non-hashed, email from customer.email and phone from customer.phone_with_plus. Check the actual outbound hashes. For direct Events API normalize email by trimming and lowercasing and phone to international E.164 including + before hashing once. Hash an authorized stable external_id per TikTok's matching rules. Keep permitted ttclid, ttp, IP and user agent unhashed in their designated fields. Review Automatic Advanced Matching independently.
 
-For authorized PURCHASE only, map user_email and user_phone_number to the current customer's email and country-code phone through a verified auto-hashing Pixel template. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
+Use the same pixel, event name and string event_id on browser and server. Do not send both Purchase and CompletePayment. Verify the actual emitted name, especially for legacy templates. Check Test Events and Diagnostics for overlap and catalog matches.
 
-[Snap parameters](https://developers.snap.com/marketing-api/Conversions-API/Parameters) · [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication) · [Validation](https://developers.snap.com/marketing-api/Conversions-API/UsingTheAPI)
+[Parameters](https://ads.tiktok.com/resources/help/article/about-parameters?lang=en) · [Matching](https://ads.tiktok.com/resources/help/article/how-to-set-up-matching-events-with-events-api?lang=en) · [Deduplication](https://ads.tiktok.com/resources/help/article/event-deduplication?lang=en)
 
 Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
 
@@ -169,56 +167,53 @@ Salla dataLayer shapes were captured from live Salla stores in 2026; every ID an
 
 ## WHAT YOU ARE BUILDING (fixed spec)
 
-**9 tags** on the installed Snapchat "Snap Pixel" gallery template (+1 conditional, Step 8c):
+**1 base tag + 6 event tags** (+1 conditional, Step 8c). Event tags use the installed TikTok gallery template (`tiktok/gtm-template-pixel`).
 
-| Tag name | Snap `event_type` | Fires on (Salla dataLayer event) | Data coverage |
+| Tag name | TikTok event | Fires on (Salla dataLayer event) | Data coverage |
 |---|---|---|---|
-| `EA - Snap Pixel - PAGE_VIEW` | `PAGE_VIEW` | All Pages (`2147479553`) | ✅ |
-| `EA - Snap Pixel - LIST_VIEW` | `LIST_VIEW` | `impressions` | ✅ **Snap-only** |
-| `EA - Snap Pixel - VIEW_CONTENT` | `VIEW_CONTENT` | `Product Viewed` | ✅ full |
-| `EA - Snap Pixel - SEARCH` | `SEARCH` | `Products Searched` | ✅ search term |
-| `EA - Snap Pixel - ADD_TO_WISHLIST` | `ADD_TO_WISHLIST` | `Product Added to Wishlist` (success = true) | ⚠️ event only — no product data |
-| `EA - Snap Pixel - ADD_CART` | `ADD_CART` | `Product Added` | ✅ full |
-| `EA - Snap Pixel - START_CHECKOUT` | `START_CHECKOUT` | `checkout::started` | ⚠️ value + currency only |
-| `EA - Snap Pixel - PURCHASE` | `PURCHASE` | `Order Completed` | ✅ full |
-| `EA - Snap Pixel - LOGIN` | `LOGIN` | `auth::logged.in` (success = true) | ✅ **Snap-only** |
-| *(conditional)* `EA - Snap Pixel - ADD_CART - Bought Together` | `ADD_CART` | `salla-bought-together::product.added` | only if the bought-together check fails |
+| `EA - TikTok Pixel - Base Code` | *(loads `ttq`, fires Pageview)* | All Pages (`2147479553`), **priority 100** | ✅ |
+| `EA - TikTok Pixel - ViewContent` | ViewContent | `Product Viewed` | ✅ full |
+| `EA - TikTok Pixel - Search` | Search | `Products Searched` | ✅ search term |
+| `EA - TikTok Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | ⚠️ event only — no product data |
+| `EA - TikTok Pixel - AddToCart` | AddToCart | `Product Added` | ✅ full |
+| `EA - TikTok Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | ⚠️ value + currency only |
+| `EA - TikTok Pixel - Purchase` | **Purchase** (or CompletePayment — see below) | `Order Completed` | ✅ full |
+| *(conditional)* `EA - TikTok Pixel - AddToCart - Bought Together` | AddToCart | `salla-bought-together::product.added` | only if the bought-together check fails |
 
-**Snap's template loads the pixel itself** (injects `scevent.min.js`, calls `snaptr('init')`) — unlike TikTok, no base Custom HTML tag. The PAGE_VIEW tag does the init.
+> ⚠️ **TikTok's template does NOT load the pixel.** Its `validate()` fails with `"ttq not found"` unless `ttq` already exists. The Custom HTML base tag is mandatory.
 
 Defaults for the sample store
-- `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
-- Purchase value = `0.prices.total` (amount paid incl. shipping). `transaction_id` and `client_dedup_id` = `0.order_id`.
-- ADD_TO_WISHLIST is sent **without** product data — never borrowed from `0.id` (fact #14).
-- **Never set `gateway_url`.** See Gotcha #2.
+- **Purchase event name.** TikTok renamed `CompletePayment` → **`Purchase`** for web on 1 May 2025; legacy `CompletePayment` is auto-converted and supported indefinitely. Read the installed template's event dropdown (Step 3): use `Purchase` if offered, otherwise `CompletePayment`. Never type a value the dropdown doesn't contain.
+- **Search term is sent twice:** in the template's `query` field (what the template natively forwards) **and** as an Additional Property `search_string` (the name TikTok's current docs use). Same value, so either naming is covered.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
+- **Manual contents**: `enhance_ecomm: false`. `single_multi_product: "multiple"` on ViewContent / AddToCart / Purchase; `"empty"` on Search / AddToWishlist / InitiateCheckout.
+- Purchase value = `0.prices.total` (amount paid incl. shipping). `order_id` and `event_id` = `0.order_id`.
+- AddToWishlist is sent **without** product data — never borrowed from `0.id` (fact #14).
 
 ---
 
 ## EVENT COVERAGE — why exactly these
 
-Event list taken from the Snap Pixel GTM template's own `event_type` options (the authoritative list of what GTM can send) and Snap's standard-event documentation.
+Checked against TikTok's standard events & parameters article and its May-2025 updated standard events.
 
-| Snap standard event | Salla source | Verdict |
+| TikTok standard event | Salla source | Verdict |
 |---|---|---|
-| PAGE_VIEW | All Pages | ✅ Build |
-| LIST_VIEW | `impressions` (`ecommerce.impressions`) | ✅ Build — product IDs on category/list pages |
-| VIEW_CONTENT | `Product Viewed` | ✅ Build |
-| SEARCH | `Products Searched` | ✅ Build — `search_string` = `query` |
-| ADD_TO_WISHLIST | `Product Added to Wishlist` | ⚠️ Build — no product data in Salla's push |
-| ADD_CART | `Product Added` | ✅ Build |
-| START_CHECKOUT | `checkout::started` | ⚠️ Build — value/currency only |
-| ADD_BILLING | `payments::apple-pay.start-transaction` | ❌ Not built — Salla only pushes it for Apple Pay's "Pay now"; card and mada payments send nothing, so the event would count a fraction of payments and mislead optimisation |
-| PURCHASE | `Order Completed` | ✅ Build |
-| LOGIN | `auth::logged.in` | ✅ Build — filtered to `success: true` |
-| SIGN_UP | — | ❌ Salla's OTP flow can't distinguish a signup from a login |
-| SAVE, SHARE, RATE, INVITE, RESERVE, SUBSCRIBE, START_TRIAL | — | ❌ No matching user action in Salla |
-| APP_INSTALL, APP_OPEN, LEVEL_COMPLETE, COMPLETE_TUTORIAL, ACHIEVEMENT_UNLOCKED, SPENT_CREDITS, AD_CLICK, AD_VIEW | — | ❌ App/game events, not web |
-| CUSTOM_EVENT_1–5 | — | ➖ Available later (e.g. WhatsApp click) — not built by default |
+| Pageview | base code `ttq.page()` | ✅ Build |
+| ViewContent | `Product Viewed` | ✅ Build |
+| Search | `Products Searched` | ✅ Build — `query` + `search_string` |
+| AddToWishlist | `Product Added to Wishlist` | ⚠️ Build — no product data in Salla's push |
+| AddToCart | `Product Added` | ✅ Build |
+| InitiateCheckout | `checkout::started` | ⚠️ Build — value/currency only |
+| AddPaymentInfo | `payments::apple-pay.start-transaction` | ❌ Not built — Salla only pushes it for Apple Pay's "Pay now"; card and mada payments send nothing, so the event would count a fraction of payments and mislead optimisation |
+| Purchase (formerly CompletePayment) | `Order Completed` | ✅ Build |
+| CompleteRegistration | — | ❌ `auth::logged.in` is a login; signup vs login can't be told apart |
+| Lead / SubmitForm | — | ❌ No lead event. `gtm.formSubmit` is generic GTM form noise |
+| Contact | not in dataLayer | ➖ Optional extra via a `wa.me` link-click trigger — not built by default |
+| PlaceAnOrder | — | ➖ Legacy, retiring 2027. Not built (a COD split on `0.payment_method` is possible later) |
+| ClickButton | — | ➖ Legacy, retiring 2027 |
+| Download, Schedule, StartTrial, Subscribe, SubmitApplication, CustomizeProduct, FindLocation, ApplicationApproval | — | ❌ Not applicable |
 
-Salla events with **no** Snap standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked`, `search::open`.
-
-**About `impressions`:** no raw push sample exists — confirm the `ecommerce.impressions[]` shape in GTM Preview on a category page before trusting LIST_VIEW. It fires on every list page, so expect high volume.
+Salla events with **no** TikTok standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked`, `search::open`, `impressions`.
 
 ---
 
@@ -285,7 +280,7 @@ dataLayer.push({ event: "payments::apple-pay.start-transaction",
 dataLayer.push({ event: "auth::logged.in", status: 200, success: true });
 
 // purchase — Salla's legacy UA-style push. Fires FIRST on the thank-you page.
-// The ONLY push that carries the customer object.
+// Carries the full customer object. Fact 7 lists the other identity sources.
 dataLayer.push({ event: "purchase",
   ecommerce: { currencyCode: "SAR",
     purchase: { actionField: { id: 200000001, total: 203, revenue: 203 }, products: [ /* ... */ ] } },
@@ -316,10 +311,10 @@ dataLayer.push({
 4. `checkout::started` carries **no product IDs or items**.
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
 6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
-7. The `customer` object arrives only in the `purchase` push, which fires *before* `Order Completed` on the same page, so its fields are still in the data model when Order Completed fires. On product/cart/search pages the customer fields are normally **undefined** — expected.
+7. **Customer identity has four sources, and the dataLayer is the weakest.** (a) The first push on every page carries `customer`; for a guest it is `{isGuest: true}`. The full `customer` object (plain email and phone, hashed names) arrives in the `purchase` push, before `Order Completed`. (b) `twilight::init` carries `user` (`id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `country_code`, `gender`, `birthday`). On one live store in December 2026 it reported `type: "guest"` with empty fields while (c) `salla.config.get('user')` and `localStorage.user` held the last signed-in customer: `type: "user"`, numeric `id`, `email`, `mobile` with `+` and country code, separate `first_name` and `last_name`. (d) The Stape Salla app exposes the same customer as `window.stapeGtm.customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName`, and as `user_data` on its own dataLayer events when those are switched on. Verify all four per store. Build one shared identity variable over them as described in `server-side-core/foundation.md`; never read identity from a single path.
 8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
 9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
-10. Salla has **no `external_id`** for customers.
+10. **`external_id` is the signed-in Salla customer ID**: `user.id` when `user.type` is `user`, also `localStorage.user.id`, `window.stapeGtm.customerId` and Stape `user_data.customer_id`. A guest `user.id` is a 40-character session token. Never send it as `external_id`.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
 13. **Search:** `Products Searched` is the search (`query` = term, `total` = result count). `search::open` only opens the box; `salla-search::product.clicked` is a click on a result. Salla's search is a live search box — `Products Searched` may fire more than once per visit as the shopper refines the term. Check the firing frequency in Preview (Step 2).
@@ -516,9 +511,9 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 1. **Never publish. Never create a container version.** Build, verify, report, stop.
 2. **Never create a trigger or variable that already exists.** List first, reuse.
 3. **Never rename a pre-existing tag, trigger or variable.**
-4. **Naming:** tags `EA - Snap Pixel - <SNAP_EVENT_TYPE>` (Snap's own constants); platform variables `EA - Snap Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - Snap Pixel` and `EA - Core`.
-5. **Pixel ID lives only in the constant `EA - Snap Pixel - pixel_id`.**
-6. **Set `parentFolderId` at creation time** on every entity. Snap items → `EA - Snap Pixel`; Salla foundation → `EA - Core`.
+4. **Naming:** tags `EA - TikTok Pixel - <TikTokEventName>`; platform variables `EA - TikTok Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - TikTok Pixel` and `EA - Core`.
+5. **Pixel ID lives only in the constant `EA - TikTok Pixel - pixel_id`** — including inside the base Custom HTML.
+6. **Set `parentFolderId` at creation time** on every entity. TikTok items → `EA - TikTok Pixel`; Salla foundation → `EA - Core`.
 7. Every entity gets a `notes` value.
 8. Respect fact #12 (privacy). No exceptions.
 
@@ -529,117 +524,180 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 ### Step 1 — Locate the container
 `gtm_account list` → `gtm_container list` → `gtm_workspace list`. People give approximate names ("acme website under agency new" → account `Agency - new`, container `Acme - website`): one clear match → state it and continue; none or several → ask. Confirm the container's `publicId` (`GTM-XXXX`).
 
-Create a dedicated workspace `EA - Snap Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
+Create a dedicated workspace `EA - TikTok Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
 
 ### Step 2 — Live-site checks
 In the browser tool, on the live store (skip this step if no browser tool is available, and list every unchecked item in the report):
-1. **dataLayer name** — read `gtm.js?id=…&l=<name>`; confirm `Product Viewed` lands in that array. Mismatch → stop.
-2. **Native Salla Snap pixel** — read `store.snapchat_pixel_id` (thank-you page sample, or ask the user). **Not null → stop and warn the user**: Salla is already tracking Snap. Also check for an `sc-static.net` / `tr.snapchat.com` script not loaded by GTM.
+1. **dataLayer name** — read `gtm.js?id=…&l=<name>`; confirm `Product Viewed` lands in the array GTM listens to. Mismatch → stop and tell the user.
+2. **Existing TikTok install** — does `window.ttq` exist before GTM fires, or is there an `analytics.tiktok.com` script not loaded by GTM (Salla app / theme)? Yes → stop and warn the user: double counting.
 3. **Search frequency** — type a two-word search slowly and count `Products Searched` pushes. Per-keystroke firing → report it.
-4. **`impressions` shape** — on a category page, read one `impressions` push and confirm `ecommerce.impressions[].id` exists. If the shape differs, adapt `EA - Snap Pixel - list_item_ids` and say so.
-5. **Bought-together check** (see the foundation section).
+4. **Bought-together check** (see the foundation section).
 
-### Step 3 — Template tag type
-`gtm_template list` (huge — parse the saved file). Find **Snap Pixel** (gallery owner `Snapchat`). `___INFO___` → `"id"` — currently **`cvt_K4VXG`**. Not installed → stop and tell the user (Templates → Search Gallery → "Snap Pixel" by Snap Inc.).
+### Step 3 — Template tag type and Purchase event name
+`gtm_template list` (huge — parse the saved file with a script). Find **TikTok Pixel** (owner `tiktok`, repo `gtm-template-pixel`). From `___INFO___` read `"id"` — currently **`cvt_MRQN8`**. From `___TEMPLATE_PARAMETERS___` read the `event` field's `selectItems`: **contains `Purchase` → use `Purchase`; otherwise `CompletePayment`.** Report which. Template missing → stop and tell the user.
 
 ### Step 4 — Audit
-List triggers, variables and tags — **every page** (20 per page).
+`gtm_trigger list`, `gtm_variable list`, `gtm_tag list` — **every page** (20 per page; read `totalPages`).
 
 ### Step 5 — Folders
-`EA - Snap Pixel`; `EA - Core` if missing.
+`EA - TikTok Pixel`; `EA - Core` if missing.
 
 ### Step 6 — Salla foundation
-Create what Snap uses and is missing: DLVs marked *all* / *Snap*, `EA - Core - salla_success`, `EA - Core - salla_impressions`, the constant, the non-conditional Custom JS, and **all eight** non-conditional triggers (Snap is the only skill that uses `auth::logged.in` and `impressions`). Conditional items only per the bought-together check.
+Create what TikTok uses and is missing: DLVs marked *all* / *TikTok*, `EA - Core - salla_success`, the constant, the non-conditional Custom JS, and the triggers `Product Viewed`, `Product Added`, `checkout::started`, `Order Completed`, `Products Searched`, `Product Added to Wishlist`. Conditional items only per the bought-together check.
 
-### Step 7 — Snap variables (folder `EA - Snap Pixel`)
+### Step 7 — TikTok variables (folder `EA - TikTok Pixel`)
 
-`EA - Snap Pixel - pixel_id` — Constant = pixel ID.
+`EA - TikTok Pixel - pixel_id` — Constant = pixel ID.
 
-`EA - Snap Pixel - product_quantity` — Salla sends quantity as a string on Product Added
+`EA - TikTok Pixel - product_contents`
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
-  return parse({{EA - Core - action_quantity}}, true);
+  var id = {{EA - Core - salla_product_id}};
+  if (!id) { return undefined; }
+  var c = {
+    content_id: String(id),
+    content_type: 'product',
+    price: parse({{EA - Core - salla_product_price}}),
+    quantity: parse({{EA - Core - action_quantity}}, true)
+  };
+  var n = {{EA - Core - salla_product_name}};
+  if (n) { c.content_name = n; }
+  var cat = {{EA - Core - salla_product_category}};
+  if (cat) { c.content_category = cat; }
+  return [c];
 }
 ```
 
-`EA - Snap Pixel - list_item_ids` — capped at 50
+`EA - TikTok Pixel - order_contents`
 ```js
 function() {
-  var imp = {{EA - Core - salla_impressions}};
-  if (!imp || !imp.length) { return undefined; }
-  var ids = [];
-  for (var i = 0; i < imp.length && ids.length < 50; i++) {
-    var id = imp[i] && imp[i].id;
-    if (id) { ids.push(String(id)); }
+  var parse = {{EA - Core - parse_number}};
+  var p = {{EA - Core - salla_order_products}};
+  if (!p || !p.length) { return undefined; }
+  var out = [];
+  for (var i = 0; i < p.length; i++) {
+    var it = p[i];
+    var id = it && (it.product_id || it.id);
+    if (!id) { continue; }
+    var c = { content_id: String(id), content_type: 'product',
+              price: parse(it.price), quantity: parse(it.quantity, true) };
+    if (it.name) { c.content_name = it.name; }
+    if (it.category) { c.content_category = it.category; }
+    out.push(c);
   }
-  return ids.length ? ids : undefined;
+  return out.length ? out : undefined;
 }
 ```
+
+Both return `undefined` rather than `[]` when empty — an empty array tells TikTok "the cart is empty".
 
 ### Step 8 — Tags
 
 In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>`), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
 
-`type` from Step 3, folder Snap. Base block on every tag:
-```json
-{"type": "template", "key": "pixel_id",          "value": "{{EA - Snap Pixel - pixel_id}}"},
-{"type": "template", "key": "event_type",        "value": "<SNAP_EVENT>"},
-{"type": "boolean",  "key": "enable_console_logging", "value": "false"}
+**8a. Base tag** — `type: "html"`, `priority: {"type": "integer", "value": "100"}`, trigger `2147479553`, `supportDocumentWrite: false`, folder TikTok:
+
+```html
+<script>
+!function (w, d, t) {
+  w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{},n=document.createElement("script"),n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t,e=document.getElementsByTagName("script")[0],e.parentNode.insertBefore(n,e)};
+
+  ttq.load('{{EA - TikTok Pixel - pixel_id}}');
+  ttq.page();
+}(window, document, 'ttq');
+</script>
 ```
+Tell the user to diff this against TikTok Events Manager → Install Pixel → Install Code Manually; it's the standard published snippet, not pulled from the client's account.
 
-| Tag | `event_type` | Trigger | Extra parameters |
-|---|---|---|---|
-| PAGE_VIEW | `PAGE_VIEW` | `2147479553` | — |
-| LIST_VIEW | `LIST_VIEW` | `impressions` | `item_ids`=`{{EA - Snap Pixel - list_item_ids}}`, `currency`=`{{EA - Core - salla_currency}}` |
-| VIEW_CONTENT | `VIEW_CONTENT` | `Product Viewed` | `item_ids`=`{{EA - Core - salla_product_ids}}`, `item_category`=`{{EA - Core - salla_product_category}}`, `description`=`{{EA - Core - salla_product_name}}`, `price`=`{{EA - Core - salla_product_price}}`, `number_items`=`{{EA - Snap Pixel - product_quantity}}`, `currency`=`{{EA - Core - salla_currency}}` |
-| SEARCH | `SEARCH` | `Products Searched` | `search_string`=`{{EA - Core - salla_search_query}}` |
-| ADD_TO_WISHLIST | `ADD_TO_WISHLIST` | `Product Added to Wishlist` | — *(no product data exists)* |
-| ADD_CART | `ADD_CART` | `Product Added` | `item_ids`=`{{EA - Core - salla_product_ids}}`, `item_category`=`{{EA - Core - salla_product_category}}`, `description`=`{{EA - Core - salla_product_name}}`, `price`=`{{EA - Core - salla_add_to_cart_value}}`, `number_items`=`{{EA - Snap Pixel - product_quantity}}`, `currency`=`{{EA - Core - salla_currency}}` |
-| START_CHECKOUT | `START_CHECKOUT` | `checkout::started` | `price`=`{{EA - Core - salla_checkout_value}}`, `currency`=`{{EA - Core - salla_currency}}` |
-| PURCHASE | `PURCHASE` | `Order Completed` | `item_ids`=`{{EA - Core - salla_order_item_ids}}`, `price`=`{{EA - Core - salla_order_value}}`, `number_items`=`{{EA - Core - salla_order_num_items}}`, `currency`=`{{EA - Core - salla_currency}}`, `transaction_id`=`{{EA - Core - salla_order_id}}`, `client_dedup_id`=`{{EA - Core - salla_order_id}}` |
-| LOGIN | `LOGIN` | `auth::logged.in` | — |
+**8b. Event tags** — `type` from Step 3, folder TikTok. Base block:
 
-`description` carries the product name because Snap has no `content_name` field.
+```json
+{"type": "template", "key": "pixel_code",           "value": "{{EA - TikTok Pixel - pixel_id}}"},
+{"type": "template", "key": "event",                "value": "<TikTokEvent>"},
+{"type": "boolean",  "key": "enhance_ecomm",        "value": "false"},
+{"type": "template", "key": "single_multi_product", "value": "<multiple | empty>"},
+{"type": "template", "key": "value",                "value": "<per tag>"},
+{"type": "template", "key": "currency",             "value": "{{EA - Core - salla_currency}}"}
+```
+On **Search** and **AddToWishlist** omit the `value` and `currency` rows — there is no monetary value to send.
 
-### Step 8c — CONDITIONAL: bought-together ADD_CART
-Only if the bought-together check showed **no** `Product Added`. Tag `EA - Snap Pixel - ADD_CART - Bought Together`: `event_type` `ADD_CART`, trigger `salla-bought-together::product.added`, `item_ids`=`{{EA - Core - salla_bt_product_ids}}`, `item_category`=`{{EA - Core - salla_bt_product_category}}`, `description`=`{{EA - Core - salla_bt_product_name}}`, `price`=`{{EA - Core - salla_bt_product_price}}`, `number_items`=`1`, `currency`=`{{EA - Core - salla_currency}}`. Quantity is 1 because the widget push carries no added-quantity field.
+| Tag | `event` | Trigger | `single_multi_product` | `contents` | `value` | Extra |
+|---|---|---|---|---|---|---|
+| ViewContent | `ViewContent` | `Product Viewed` | `multiple` | `{{EA - TikTok Pixel - product_contents}}` | `{{EA - Core - salla_product_price}}` | — |
+| Search | `Search` | `Products Searched` | `empty` | *(omit)* | *(omit)* | `query` = `{{EA - Core - salla_search_query}}` + Additional Property `search_string` (below) |
+| AddToWishlist | `AddToWishlist` | `Product Added to Wishlist` | `empty` | *(omit)* | *(omit)* | — |
+| AddToCart | `AddToCart` | `Product Added` | `multiple` | `{{EA - TikTok Pixel - product_contents}}` | `{{EA - Core - salla_add_to_cart_value}}` | — |
+| InitiateCheckout | `InitiateCheckout` | `checkout::started` | `empty` | *(omit)* | `{{EA - Core - salla_checkout_value}}` | — |
+| Purchase | from Step 3 | `Order Completed` | `multiple` | `{{EA - TikTok Pixel - order_contents}}` | `{{EA - Core - salla_order_value}}` | `order_id` = `{{EA - Core - salla_order_id}}`, `event_id` = `{{EA - Core - salla_order_id}}` |
+
+Search's extra parameters:
+```json
+{"type": "template", "key": "query", "value": "{{EA - Core - salla_search_query}}"},
+{"type": "list", "key": "custom_properties", "list": [
+  {"type": "map", "map": [
+    {"type": "template", "key": "key",   "value": "search_string"},
+    {"type": "template", "key": "value", "value": "{{EA - Core - salla_search_query}}"}]}]}
+```
+The template forwards the `query` field as the `query` parameter, and every Additional Property row verbatim — so TikTok receives both `query` and `search_string`.
+
+`event_id` is TikTok's dedup key against a future Events API integration; guard against reloads at the source.
+
+### Step 8c — CONDITIONAL: bought-together AddToCart
+Only if the bought-together check showed **no** `Product Added`. Create `EA - TikTok Pixel - bt_contents` (folder TikTok):
+```js
+function() {
+  var parse = {{EA - Core - parse_number}};
+  var id = {{EA - Core - salla_bt_product_id}};
+  if (!id) { return undefined; }
+  var c = { content_id: String(id), content_type: 'product', quantity: 1,
+            price: parse({{EA - Core - salla_bt_product_price}}) };
+  var n = {{EA - Core - salla_bt_product_name}};
+  if (n) { c.content_name = n; }
+  var cat = {{EA - Core - salla_bt_product_category}};
+  if (cat) { c.content_category = cat; }
+  return [c];
+}
+```
+Tag `EA - TikTok Pixel - AddToCart - Bought Together`: event `AddToCart`, trigger `salla-bought-together::product.added`, `single_multi_product` `multiple`, contents `{{EA - TikTok Pixel - bt_contents}}`, value `{{EA - Core - salla_bt_product_price}}`. Quantity assumed 1 — the widget push carries no added-quantity field.
 
 ### Step 9 — Verify
-`gtm_folder action=entities` on both folders; 9 tags (10 with the conditional); every variable/trigger foldered; every `{{...}}` matches an existing variable. Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
+`gtm_folder action=entities` on both folders; 7 tags (8 with the conditional); every variable/trigger foldered; every `{{...}}` matches an existing variable. Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
 
 ### Step 10 — Report and stop
-IDs, template ID, created vs reused, live-site check results (dataLayer name, `store.snapchat_pixel_id`, search frequency, `impressions` shape, bought-together outcome), the partial events, and that `gateway_url` was left untouched. **Do not publish.**
+IDs, template ID, which Purchase name you used and why, created vs reused, live-site check results (dataLayer name, existing install, search frequency, bought-together outcome), the partial events, the optional Contact extra, that the base snippet needs diffing, and whether tags were left paused for a missing pixel ID. **Do not publish.**
 
 ---
 
 ## CRITICAL GOTCHAS
 
-1. **Stale `"0"` data** — compute values from fields in the current push (fact #2). ADD_CART uses `unit price × action quantity`, not `0.value`; the bought-together event uses `0.product.*`, never `0.id`.
-2. **Never set `gateway_url`.** It's labelled "CAPI Gateway Script URL" and has `defaultValue: "https://sc-static.net/scevent.min.js"` built in. Setting it pins the URL against template updates and falsely implies a Conversions API Gateway exists. GTM's UI repopulates the default when cleared, so it *looks* set when nothing is stored — cosmetic.
-3. **`uuid_c1` / `_scid` is not a pixel parameter.** Snap lists it under the Conversions API (server-side). The browser pixel writes `_scid` itself; the template has no `uuid_c1` field.
+1. **The template does not load the pixel.** Base Custom HTML at priority 100 is mandatory.
+2. **Don't use the GA4 auto-ecommerce toggle.** `enhance_ecomm: true` reads `ecommerce.items`. Salla doesn't use GA4 ecommerce — product data sits under `"0"` — so the toggle would silently send empty events. It also disables the `query` and `single_multi_product` fields.
+3. **Stale `"0"` data.** Compute values from fields in the current push (fact #2). On the bought-together event `0.id` is the main product, not the added one.
 4. **One source per action** — `Order Completed` for purchase; never the legacy `addToCart` / `removedFromCart` / `detail` duplicates.
-5. **Custom-named dataLayer** — check `l=` in Step 2.
-6. **`update` replaces the whole entity** — send complete object + current `fingerprint`.
-7. **Rate limit** — `429` is transient.
-8. **Template list / workspace status overflow the token limit** — parse the saved file.
+5. **Plain vs hashed is a per-store decision, not a house style.** Verify the installed template and input format.
+6. **Placeholder pixel IDs go live if published.** Pause tags until the real ID exists.
+7. **Custom-named dataLayer** — check `l=` in Step 2.
+8. **`update` replaces the whole entity** — send complete object + current `fingerprint`.
+9. **Rate limit** — `429 Quota exceeded` is transient.
+10. **Template list / workspace status overflow the token limit** — parse the saved file with a script.
 
 ---
 
 ## POST-PUBLISH CHECKLIST (for the person who publishes)
 
-- GTM Preview: each event fires once; `item_ids` is a real array on product, list and thank-you pages.
-- Add quantity 3: ADD_CART `price` = 3 × unit price, `number_items` = 3.
-- Search a word: SEARCH carries `search_string`, Arabic text intact.
-- Heart a product on a category page: ADD_TO_WISHLIST fires with no product attached.
-- Snap Pixel Helper: no errors; PURCHASE carries `transaction_id`.
-- Snapchat Events Manager → Test Events: LIST_VIEW, SEARCH and LOGIN arrive.
-- Salla dashboard: Snap integration field empty.
+- GTM Preview: base tag fires before event tags; each event fires once.
+- TikTok Pixel Helper: `contents` is a real array on product pages and the thank-you page.
+- Search a word: Search carries both `query` and `search_string`, Arabic text intact.
+- Heart a product on a category page: AddToWishlist fires with no product attached.
+- Events Manager → Test Events: Purchase value = amount paid incl. shipping; `order_id` populated.
+- Events Manager → event detail: check matching diagnostics on Purchase only when enabled.
+- No `[TikTok Pixel] Invalid pixel ID` in the console.
+- Salla dashboard: no separate TikTok integration also enabled.
 
 ---
 
 ## Sources
-- Snap Pixel GTM template (event_type option list) — https://github.com/Snapchat/snapchat-google-tag-manager
-- Snap Business Help — Pixel Helper glossary (standard events) — https://businesshelp.snapchat.com/s/article/pixel-helper-glossary?language=en_US
-- Snap Business Help — Directly implement the pixel — https://businesshelp.snapchat.com/s/article/pixel-direct-implementation?language=en_US
-- Snap Marketing API — Conversion parameters (`uuid_c1` is server-side) — https://marketingapi.snapchat.com/docs/conversion.html#conversion-parameters
+- TikTok — Standard events & parameters — https://ads.tiktok.com/resources/help/article/standard-events-parameters?lang=en
+- TikTok — How to adopt TikTok's updated standard events (CompletePayment → Purchase) — https://ads.tiktok.com/resources/help/article/how-to-adopt-tiktoks-updated-standard-events
+- TikTok official GTM template — https://github.com/tiktok/gtm-template-pixel

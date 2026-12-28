@@ -1,5 +1,12 @@
 # Meta (Facebook) Pixel via GTM — Salla
 
+| Route | Folder | What it builds |
+|---|---|---|
+| Client-side (web GTM) | [`client-side/`](client-side/) | Meta Pixel in the browser |
+| Server-side (server GTM on Stape) | [`server-side/`](server-side/) | Meta Conversions API, sharing one event ID and the same customer data with the browser tags |
+
+Build client-side first, then server-side. The rest of this page describes the client-side build.
+
 A workflow that lets an LLM agent install the Meta (Facebook) Pixel and its conversion events on **any Salla store** through Google Tag Manager.
 
 Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
@@ -18,8 +25,8 @@ Verify this sample workflow against the current store. The agent finds the conta
 
 | Path | Use it when |
 |---|---|
-| [`meta-pixel-gtm-salla-prompt.md`](meta-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
-| [`skill/meta-pixel-gtm-salla/`](skill/meta-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the shared foundation and every GTM payload. |
+| [`meta-pixel-gtm-salla-prompt.md`](client-side/meta-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
+| [`skill/meta-pixel-gtm-salla/`](client-side/skill/meta-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the shared foundation and every GTM payload. |
 
 Both contain the same workflow. The prompt is the two skill files joined together.
 
@@ -39,7 +46,7 @@ Both contain the same workflow. The prompt is the two skill files joined togethe
 ## Install the skill (Claude Code)
 
 ```bash
-cp -r skill/meta-pixel-gtm-salla ~/.claude/skills/
+cp -r client-side/skill/meta-pixel-gtm-salla ~/.claude/skills/
 ```
 
 Then ask Claude Code to set up the Meta Pixel for a Salla store.
@@ -52,7 +59,7 @@ Then ask Claude Code to set up the Meta Pixel for a Salla store.
 - Wishlist events are sent without product data, because Salla's push has none — never with a guessed product.
 - Nothing reads the customer's name or the Apple Pay payment token.
 - No payment-info event: Salla only signals it for Apple Pay, so it would count a fraction of payments.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - `optInMetaCAPI` is always off, so Meta is never authorised to set up a Conversions API integration on the client's behalf.
 - Purchase carries `eventId` = order ID for later Conversions API deduplication.
 - Names follow `EA - Meta Pixel - <event>`; the Pixel ID lives only in the constant `EA - Meta Pixel - pixel_id`.
@@ -66,4 +73,4 @@ Then ask Claude Code to set up the Meta Pixel for a Salla store.
 
 ## Before release
 
-Check the [payload types, matching data and consent rules](skill/meta-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.
+Check the [payload types, matching data and consent rules](client-side/skill/meta-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.

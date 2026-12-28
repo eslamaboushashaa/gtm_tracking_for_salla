@@ -1,0 +1,790 @@
+# Snapchat Conversions API via server GTM — Salla Stores — Reusable Prompt
+
+Paste everything below the line into any LLM agent that has a **GTM MCP server** connected with access to the web container and the server container (a browser tool is optional but enables the live-store checks).
+Fill in the INPUTS in Step 0. Verify the actual store before building.
+(Claude Code users: install the skill in `skill/snap-capi-sgtm-salla/` instead — same workflow.)
+
+---
+
+You are setting up the Snapchat Conversions API for a Salla store through Google Tag Manager, using a web container and a server container hosted on Stape. Follow the workflow below step by step, in order. "The foundation" means the SERVER-SIDE FOUNDATION section at the end of this prompt and "the reference" means the REFERENCE section before it. Read both before Step 1. Where this prompt says `foundation.md` or `reference.md`, read those sections.
+
+## Before building or auditing
+
+Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt) completely, then `reference.md`. The foundation defines the transport, the identity variable, customer-data persistence, the event ID and the single-source rule. This skill adds only what is specific to Snapchat.
+
+For an audit, open Preview on the named workspaces and skip all write steps. For a build, verify the store's actual pushes, consent rules, pixel ID and installed template versions first. Never publish. Mark missing evidence unverified.
+
+## Step 0 — Inputs gate
+
+```
+GTM account .................. <name or ID>
+Web container ................ <GTM-XXXXXXX>
+Server container ............. <GTM-XXXXXXX>
+Tagging server URL ........... <https://sst.example.com>
+Snap Pixel ID ................ <UUID from Snap Events Manager>
+Access token ................. the owner pastes it into the Constant in GTM. Never ask for it in chat.
+Purchase value basis ......... <net merchandise | paid total>
+```
+
+If any is missing: ask for it and **stop**.
+
+## What gets built
+
+One server tag per event on a Snapchat Conversions API template, fed by the same web Data Tags every platform uses.
+
+| Server tag | Snap event | Web Data Tag event name | Browser twin |
+|---|---|---|---|
+| `EA - Snap CAPI - PAGE_VIEW` | `PAGE_VIEW` | `PageView` | `EA - Snap Pixel - PAGE_VIEW` |
+| `EA - Snap CAPI - VIEW_CONTENT` | `VIEW_CONTENT` | `ViewContent` | `EA - Snap Pixel - VIEW_CONTENT` |
+| `EA - Snap CAPI - SEARCH` | `SEARCH` | `Search` | `EA - Snap Pixel - SEARCH` |
+| `EA - Snap CAPI - ADD_TO_WISHLIST` | `ADD_TO_WISHLIST` | `AddToWishlist` | `EA - Snap Pixel - ADD_TO_WISHLIST` |
+| `EA - Snap CAPI - ADD_CART` | `ADD_CART` | `AddToCart` | `EA - Snap Pixel - ADD_CART` |
+| `EA - Snap CAPI - START_CHECKOUT` | `START_CHECKOUT` | `InitiateCheckout` | `EA - Snap Pixel - START_CHECKOUT` |
+| `EA - Snap CAPI - PURCHASE` | `PURCHASE` | `Purchase` | `EA - Snap Pixel - PURCHASE` |
+
+The client-side Snapchat skill must be built first. This skill then changes it as the foundation's section 11 says.
+
+## Workflow
+
+1. Locate both containers. Create a workspace named `EA - Snap CAPI` in each.
+2. Single-source check (foundation section 12). `store.snapchat_pixel_id` non-null in Salla's first push means a native integration: stop and report.
+3. Read the installed templates' real tag types: Data Tag and Snap Pixel (web), the Snapchat Conversions API template and Data Client (server).
+4. Audit both containers. Reuse by path and by purpose.
+5. Web: the foundation's identity, storage, event ID and Data Tags. Put the dedup ID and matching data on every Snap Pixel tag.
+6. Server: Event Data variables, location variables, triggers, then the tags (`reference.md`).
+7. Verify with the foundation's section 14 and this reference's Snapchat checks. Report and stop.
+
+## Hard rules
+
+1. **Never publish and never create a container version.**
+2. **Same event and same ID**: the Pixel's `client_dedup_id` equals the server `event_id`. Purchase uses the order ID, and both sides also send it as the transaction ID.
+3. **`client_dedup_id` goes in the Pixel template's own field**, never in `additional_init_data`, which reaches only the init call.
+4. **`sc_click_id` is the click ID (`ScCid` / `_scclid`). `sc_cookie1` is `_scid`.** Never map one to the other.
+5. **Customer data on every event**: email, phone, first and last name, `external_id`, location, IP and user agent.
+6. Never fabricate a click ID. Never send a guest token as `external_id`.
+7. The access token lives only in the server Constant `EA - Snap CAPI - access_token`, typed by the owner.
+8. Reuse before creating; every entity gets a folder and a `notes` value.
+
+## Report
+
+As the Meta server-side skill: containers, templates, created versus reused, single-source findings, open decisions, test results with unverified items named, "nothing is published". Then stop.
+
+---
+
+# REFERENCE — Snapchat Conversions API via server GTM on Salla
+
+Read the SERVER-SIDE FOUNDATION first. Parameter keys below were read from a working hand-built container in December 2026. Read the installed template before relying on a key.
+
+## How Snapchat scores the result
+
+Snap's Events Manager rates match quality per event from the share of events carrying usable keys: email, phone, IP address with user agent, click ID (`sc_click_id`), browser ID (`sc_cookie1`), and `external_id`. Browser and server events are merged when the Pixel's `client_dedup_id` equals the server `event_id` for the same event; purchases are additionally merged on the transaction ID. The levers are the same as for Meta.
+
+## Two server templates
+
+| Template | Source | Notes |
+|---|---|---|
+| **Snapchat Conversion API** | Stape, `stape-io/snapchat-tag` | Reads `ScCid` from the URL with its case kept, then the `_scclid` cookie, then `common_cookie._scclid`; `_scid` also falls back to `common_cookie._scid`. Sets both cookies for one year unless `notSetClickIdCookie` / `notSetBrowserIdCookie`. Has consent, logging and HttpOnly options. Hashes its user-data fields itself. **Prefer this one for a new build.** |
+| **Snap ConversionsAPI Tag** | Snapchat, `Snapchat/capi-google-tag-manager-serverside-tag` | Endpoint `tr.snapchat.com/v3/{pixelId}/events`. Lowercases the URL before reading `sccid`, so the click ID is lowercased. Does not read `common_cookie._scclid`. No consent or logging fields. |
+
+Use whichever is installed; do not install a second one beside it.
+
+## Web container
+
+**Snap Pixel tags.** The template calls `snaptr("init", pixel_id, {user fields + additional_init_data})` and then `snaptr("track", pixel_id, event_type, {fields})`. On every event tag set:
+
+| Template field | Value |
+|---|---|
+| `client_dedup_id` | `{{EA - Core - event_id}}`; on PURCHASE `{{EA - Core - salla_order_id}}` |
+| `transaction_id` | `{{EA - Core - salla_order_id}}`, PURCHASE only |
+| `user_email` / `user_hashed_email` | plain email when the identity variable has it; the stored SHA-256 otherwise. Fill one of the pair, never both with different people's data |
+| `user_phone_number` / `user_hashed_phone_number` | plain digits with country code, or the stored digits hash (`id_ph`) |
+| `firstname`, `lastname` | `{{EA - Core - customer_fn}}`, `{{EA - Core - customer_ln}}` when the template has the fields |
+
+A template version without the `client_dedup_id` field cannot deduplicate: update the template. Rows placed in `additional_init_data` reach only the init call, so a dedup ID there never reaches the event.
+
+**Data Tag rows used by the Snapchat tags**, in addition to the common rows: `content_ids`, `contents`, `content_category`, `content_name`, `num_items`, `currency`, `value`, `search_string`, and `transaction_id` on Purchase. A GA4-style `items` array lets the Snap template build contents by itself.
+
+## Server container
+
+### Constants
+
+`EA - Snap CAPI - pixel_id`, and `EA - Snap CAPI - access_token` created with a placeholder for the owner to replace.
+
+### Tag parameters — Stape template (`stape-io/snapchat-tag`)
+
+```
+eventType            = standard
+eventNameStandard    = <SNAP_EVENT>             # PAGE_VIEW, VIEW_CONTENT, SEARCH, ADD_TO_WISHLIST, ADD_CART, START_CHECKOUT, PURCHASE
+eventConversionType  = WEB
+pixelId              = {{EA - Snap CAPI - pixel_id}}
+accessToken          = {{EA - Snap CAPI - access_token}}
+useHttpOnlyCookie    = false                     # the Pixel must still read _scid and _scclid
+notSetClickIdCookie  = false
+notSetBrowserIdCookie= false
+validate             = false                     # test mode: on only while testing
+adStorageConsent     = optional                  # required when the store's policy says so [decide]
+serverDataList:
+  event_id         = {{EA - ED - event_id}}
+  event_time       = {{EA - ED - event_time}}
+  event_source_url = {{EA - ED - page_location}}
+userDataList:
+  em          = {{EA - ED - email_address}}
+  ph          = {{EA - ED - phone_number}}
+  fn          = {{EA - ED - first_name}}
+  ln          = {{EA - ED - last_name}}
+  ct          = {{EA - Loc - city}}
+  st          = {{EA - Loc - region}}
+  zp          = {{EA - Loc - postal_code}}
+  country     = {{EA - Loc - country}}
+  external_id = {{EA - ED - user_id}}
+customDataList:                                  # per event
+  currency, value, content_ids, contents, content_category, num_items, search_string
+```
+
+### Tag parameters — Snapchat's own template
+
+```
+inheritEventName   = override
+eventName          = standard
+eventNameStandard  = <SNAP_EVENT>
+actionSource       = WEB
+pixelId            = {{EA - Snap CAPI - pixel_id}}
+apiAccessToken     = {{EA - Snap CAPI - access_token}}
+serverParameters:      event_id, event_time, event_source_url   # test_event_code only while testing
+userDataParameters:    em, ph, fn, ln, ct, st, zp, country
+customDataParameters:  as above
+```
+
+| Tag | Custom data |
+|---|---|
+| PAGE_VIEW | none |
+| VIEW_CONTENT | `content_ids`, `contents`, `content_category`, `content_type`, `currency`, `value`, `num_items` = 1 |
+| SEARCH | `search_string` |
+| ADD_TO_WISHLIST | none (Salla's push has no product) |
+| ADD_CART | `content_ids`, `contents`, `content_type`, `currency`, `value`, `num_items` |
+| START_CHECKOUT | `content_ids`, `contents`, `currency`, `value`, `num_items` |
+| PURCHASE | `content_ids`, `contents`, `content_type`, `currency`, `value`, `num_items`; the order ID is taken from Event Data `transaction_id` |
+
+### What the templates do by themselves [template code]
+
+| Topic | Behaviour |
+|---|---|
+| Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values or the stored hashes. |
+| `external_id` | Snapchat's own template hashes it only when it takes `user_id` from Event Data automatically. A table row named `external_id` is sent as given. With that template, **leave the row out** and let it read `user_id`, or pre-hash the value. |
+| Phone | The automatic path removes the first `+`, hyphens, spaces and brackets. A table row `ph` is not cleaned: give it digits with country code. |
+| Click ID | Read from the page URL, then the `_scclid` cookie; written to `_scclid` for one year. |
+| `_scid` | Read from the cookie; generated and set for one year when missing. |
+| Table rows | Applied only when the value is not empty. A wrong but non-empty row beats the automatic value. |
+| Order ID | `custom_data.order_id` from Event Data `transaction_id`, else `order_id`. |
+| Persistence | None. Returning-customer identity comes from the foundation's storage layers A and B. |
+
+**Do not add `sc_click_id` or `sc_cookie1` rows** unless Preview shows the tag failed to find them. If a row is needed, `sc_click_id` reads the `_scclid` cookie or the `ScCid` URL parameter, and `sc_cookie1` reads `_scid`. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
+
+## Snapchat checks (in addition to foundation section 14)
+
+| Check | Where | Pass |
+|---|---|---|
+| Pair per event | Snap Events Manager → Test events | One browser and one server event per action, deduplicated |
+| Dedup ID reaches the event | Browser network panel, the Pixel's track request | Carries the same ID as the server `event_id` (not only the init request) |
+| Purchase | Both requests | Same transaction ID = order ID |
+| Click ID | Land with a test `ScCid` | First server event's `sc_click_id` equals it, with its case as the tag kept it; `_scclid` set for one year |
+| `sc_cookie1` | Outgoing server request | Equals the `_scid` cookie and differs from `sc_click_id` |
+| Phone | Outgoing server request | Hash of `9665XXXXXXXX`, verified against an independently computed hash of a synthetic number |
+| One source | Salla's first push | `store.snapchat_pixel_id` is null; one pixel load |
+
+## Common mistakes
+
+| Mistake | What actually happens |
+|---|---|
+| `client_dedup_id` inside `additional_init_data` | The event has no dedup ID; browser and server events are both counted. |
+| `sc_click_id` mapped to `_scid` | Click attribution is lost on every event. |
+| Plain and hashed email both filled from different sources | Conflicting identities on one event. |
+| A hasher variable without trim and lowercase, passed to the tag | Wrong hash; the tag keeps any 64-hex value. |
+| Checkout tag on a cart page view | START_CHECKOUT fires for everyone who opens the cart. |
+| Add-to-cart price read from the product-view price | Wrong or empty value. |
+| Purchase on Salla's legacy `purchase` push with no reload guard | Repeat purchases on reload, and bank transfers counted as paid. |
+
+[Stape Snapchat tag](https://github.com/stape-io/snapchat-tag) · [Snapchat server tag](https://github.com/Snapchat/capi-google-tag-manager-serverside-tag)
+
+---
+
+# SERVER-SIDE FOUNDATION — Salla, web GTM + server GTM on Stape
+
+Every server-side skill in this repo (Meta, TikTok, Snapchat, GA4, Google Ads) depends on this file. Build what it describes once per store, in the folder `EA - Core`, and reuse it for every platform. Read it fully before any platform reference.
+
+**How to read the labels**
+
+- **[seen]** — observed on a live Salla store or read from a live GTM container or template source in December 2026. Confirm it on the current store; Salla, Stape and the templates change.
+- **[design]** — the build this repo prescribes. It follows from the template code and the observations, and has not yet been run end to end in Preview. Run the tests in section 14 before publishing.
+- **[decide]** — needs the store owner's decision. Ask, record the answer in the tag notes, and do not guess.
+
+All IDs, domains and customer values are fictional.
+
+---
+
+## 1. What a server-side build is
+
+Each customer action is sent twice to each ad platform: once by the platform's browser pixel and once by a server tag. The platform merges the pair when both carry the same event name and the same event ID. The server copy survives ad blockers and browser limits, carries first-party cookies set by the server, and can carry customer data the browser pixel does not have.
+
+```
+Salla storefront (browser)
+ ├─ platform pixel tag ───────────────────────────────► platform (browser event, event ID = X)
+ └─ Stape Data Tag ──► https://sst.example.com/data
+                         └─ server GTM: Data Client ──► platform server tag ──► platform (server event, event ID = X)
+
+Salla servers ──► Stape Salla app ──► server GTM (purchase and refund webhooks, optional second purchase route)
+```
+
+Rules that hold for every platform:
+
+1. **One web trigger fires the pixel tag and the Data Tag of an event.** Both read the same event ID variable in the same GTM event. Never give the two tags different triggers.
+2. **One Data Tag per event feeds every platform.** The server container fans the event out to Meta, TikTok and Snapchat tags. Do not create one Data Tag per platform.
+3. **The server never invents data.** It forwards what the browser or the webhook sent, plus request headers and cookies. Click IDs and customer fields are never fabricated.
+4. **A server event without its browser twin's event ID must not be sent** when a browser event for the same action exists. It would be counted twice.
+5. **One source per platform.** Section 12.
+
+GA4 and Google Ads use a different transport: the Google tag sends GA4 hits to the server container (`server_container_url`), the GA4 client claims them, and server Google tags forward them. They share the identity variable and the purchase rules of this file but not the Data Tag.
+
+---
+
+## 2. Two dataLayers on a Salla store
+
+A store with the Stape app installed has two independent sources of dataLayer pushes. Say which one a value comes from in every variable note.
+
+### 2.1 Salla's own dataLayer [seen]
+
+Described in each platform's client-side `reference.md` (**SALLA dataLayer REFERENCE**): `Product Viewed`, `Product Added`, `Products Searched`, `cart::submitted`, `checkout::started`, `purchase`, `Order Completed`, `twilight::init` and many more. Product and order data sit under the key `"0"`.
+
+Identity in Salla's own pushes:
+
+| Push | Carries | Limits |
+|---|---|---|
+| First push of every page | `customer` | `{isGuest: true}` for a guest. Rich fields only at `purchase`. |
+| `twilight::init`, `twilight::before.ready`, `twilight::initiated` | `user`: `id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `gender`, `birthday`, `country_code`, `default_geo_location` (`lat`, `lng`) | Can report `type: "guest"`, a 40-character `id` and empty contact fields on a page where the customer is signed in. See 2.3. A guest's `country_code` is the country of the IP address. |
+| `purchase` (thank-you page) | `customer`: plain `email`, `phone`, `phone_with_plus`, hashed `first_name`, `last_name`, plain `name` | Fires before `Order Completed`. |
+
+No Salla push observed carries city, region or postal code.
+
+### 2.2 The Stape Salla app [seen]
+
+The app loads `https://salla.stapecdn.com/snippet.js` and exposes its settings and the signed-in customer on `window.stapeGtm`:
+
+| Key | Meaning |
+|---|---|
+| `insert_gtm_snippet`, `specify_web_container_id` | The app injects the web GTM snippet itself. If the store also pastes the snippet, GTM loads twice. |
+| `add_custom_domain`, `gtm_server_container_url` | The tagging server URL, e.g. `https://sst.example.com`. |
+| `add_custom_loader`, `cookie_keeper` | Custom Loader and Cookie Keeper are on. |
+| `add_ecommerce_data_layer_events` | When true the app pushes its own ecommerce events (below). When false it pushes none. |
+| `add_user_data_to_data_layer_events` / `sendUserData` | When true those events carry `user_data`. |
+| `add_suffix_stape_in_event_names` | When true the events are named `view_item_stape`, `purchase_stape` and so on. |
+| `send_webhooks_to_server_gtm_container`, `purchase_webhook`, `refund_webhook` | The app forwards Salla order webhooks to the server container. |
+| `customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName` | The signed-in customer. Empty for a guest. |
+
+Events the app pushes when `add_ecommerce_data_layer_events` is true: `view_collection`, `view_item`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`, `add_payment_info`, `purchase` (each with `_stape` appended when the suffix setting is on). Each has a GA4-style `ecommerce` object (`currency`, `value`, `items[]` with `item_id`, `item_name`, `price`, `quantity`), `ecomm_pagetype`, `cart_state`, and:
+
+```js
+user_data: {
+  email_address: "customer@example.com",
+  customer_id: "1500000001",      // signed-in customers only; never a guest token
+  first_name: "…", last_name: "…", // separate fields
+  phone_number: "+9665XXXXXXXX",   // "+" and country code
+  country: "SA"                     // purchase only, from Salla's order traits
+}
+```
+
+Facts read from the snippet source:
+
+- `user_data` has **no city, region or postal code**. The country of the Salla config user is deliberately left out because it is the IP country.
+- A guest's ID is treated as a session token and never used as `customer_id`.
+- Values Salla supplies already hashed are discarded, not mixed with plain values.
+- The app's `purchase` event waits for two sources (Salla's legacy push and the analytics tracker), merges them, pushes once, and remembers the order in `localStorage`, `sessionStorage` and a cookie so a reload does not push it again.
+- `transaction_id` on the app's `purchase` can be Salla's internal order ID or the order number, depending on the theme. Check which one the store produces before using it as an event ID (section 10).
+- Before checkout the app reports the shopper's tracking cookies (`_fbp`, `_fbc`, `ttclid`, `_ttp`, `_scid`, `_scclid`, Google click cookies and others) to its backend with the cart ID, and attaches them to the order webhook it later forwards.
+
+**Choose one event source per store [decide]:** Salla's own pushes (what the client-side skills in this repo are built on) or the Stape app's ecommerce events. Never fire the same platform event from both. Whichever is chosen, the identity sources in section 3 are the same.
+
+### 2.3 The dataLayer is the weakest identity source [seen]
+
+On one live store, on a page where `salla.config.get('user')`, `localStorage.user` and `window.stapeGtm.customer*` all held a signed-in customer (`type: "user"`, numeric `id`, email, mobile, separate first and last name), all three `twilight::*` pushes in `window.dataLayer` reported `type: "guest"`, a 40-character `id`, and null email, mobile and names. A container that reads identity only from dataLayer paths sends such a visit with no customer data. On that store only 8–15% of upper-funnel Meta events carried an email.
+
+Therefore identity is read through one variable that checks every source (section 3), never through a single dataLayer path.
+
+---
+
+## 3. The shared identity variable
+
+One Custom JavaScript variable, `EA - Core - customer`, returns the cleaned customer for every platform and both transports. Accessor variables (`EA - Core - customer_em`, `_ph`, `_phone_e164`, `_fn`, `_ln`, `_ge`, `_db`, `_country`, `_external_id`, `_ct`, `_st`, `_zp`) each return one field or `undefined`.
+
+### 3.1 Sources, in order
+
+Take each field from the first source that has a valid plain value.
+
+| # | Source | Read with | Notes |
+|---|---|---|---|
+| 1 | Salla `purchase` push | Data Layer Variables `customer.email`, `customer.phone_with_plus`, `customer.phone` | Thank-you page. `customer.first_name` and `last_name` here are SHA-256, not plain. |
+| 2 | Salla `twilight::init` | Data Layer Variables `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`, `user.id`, `user.type` | Often guest although the customer is signed in (2.3). |
+| 3 | Stape app `user_data` | Data Layer Variables `user_data.email_address`, `.phone_number`, `.first_name`, `.last_name`, `.customer_id`, `.country` | Only when the app's dataLayer events are on. |
+| 4 | Salla config | `salla.config.get('user')` inside `try` | Trust only when `type` is `user` or `customer` and `id` is numeric. |
+| 5 | Stape app globals | `window.stapeGtm.customerEmail`, `customerMobile`, `firstName`, `lastName`, `customerId` | Same customer as 4. |
+| 6 | Salla local storage | `JSON.parse(localStorage.getItem('user'))` inside `try` | The last signed-in customer in this browser. Same trust rule as 4. |
+| 7 | Stored identity | The cookie written in section 4 | A customer identified on an earlier visit. |
+
+### 3.2 Cleaning rules
+
+| Field | Rule |
+|---|---|
+| `em` | Trim, lowercase, must look like an email. |
+| `ph` | Digits only with country code and no `+`. Convert Arabic and Persian digits. Drop a leading `00`. Saudi forms `05XXXXXXXX`, `5XXXXXXXX`, `9660 5XXXXXXXX` become `9665XXXXXXXX`. Reject anything shorter than 11 or longer than 15 digits, and any `966…` number that is not `9665` + 8 digits. |
+| `phone_e164` | `+` followed by `ph`. Google and TikTok use this form. Meta and Snapchat use `ph`. One hash cannot serve all four, so identity travels to the server unhashed and each server tag hashes it. |
+| `fn`, `ln` | From the separate first-name and last-name fields. Lowercase, punctuation removed. **Never split a full name.** A 64-hex value from `customer.first_name` is kept as a hash; the hash of an empty string is dropped. |
+| `ge` | `m` or `f`. |
+| `db` | `YYYYMMDD`, year 1900 or later. |
+| `country` | Two lowercase letters. `sa` when the phone starts with `966`; else the signed-in customer's `country_code`. Never a guest's `country_code`. |
+| `external_id` | Section 5. |
+| `ct`, `st`, `zp` | Section 6. |
+
+Never read payment data, the Apple Pay token, or the shipping contact. Never output the full name.
+
+### 3.3 Reference implementation [design]
+
+The existing dataLayer variables (`EA - Core - salla_customer_email`, `salla_user_email` and so on) stay. The function adds the sources the dataLayer misses.
+
+```js
+function() {
+  function s(v) {
+    if (v === undefined || v === null || typeof v === 'object') { return ''; }
+    v = String(v).replace(/^\s+|\s+$/g, '');
+    return /^(undefined|null|nan)$/i.test(v) ? '' : v;
+  }
+  function hashed(v) { return /^[a-f0-9]{64}$/i.test(v); }
+  function first() { for (var i = 0; i < arguments.length; i++) { if (arguments[i]) { return arguments[i]; } } return ''; }
+  function email(v) { v = s(v).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : ''; }
+  function phone(v) {
+    var c = s(v).replace(/[\u06f0-\u06f9]/g, function(x) { return x.charCodeAt(0) - 1776; });
+    if (hashed(c) || !/^\+?[\d\u0660-\u0669() .-]+$/.test(c)) { return ''; }
+    var d = c.replace(/[\u0660-\u0669]/g, function(x) { return x.charCodeAt(0) - 1632; }).replace(/\D/g, '').replace(/^00/, '');
+    if (/^05\d{8}$/.test(d)) { d = '966' + d.substr(1); }
+    else if (/^5\d{8}$/.test(d)) { d = '966' + d; }
+    else if (/^96605\d{8}$/.test(d)) { d = '966' + d.substr(4); }
+    if (d.charAt(0) === '0' || d.length < 11 || d.length > 15) { return ''; }
+    return /^966/.test(d) && !/^9665\d{8}$/.test(d) ? '' : d;
+  }
+  function name(v) {
+    v = s(v);
+    if (hashed(v)) { return ''; }
+    return v.toLowerCase().replace(/[!-\/:-@\[-`{-~\u060C\u061B\u061F\u0640]/g, '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+  }
+  function signedIn(u) { return u && /^(user|customer)$/i.test(s(u.type)) && /^[1-9]\d{0,15}$/.test(s(u.id)); }
+
+  var cfg = {}, ls = {}, sg = window.stapeGtm || {};
+  try { cfg = (window.salla && window.salla.config && window.salla.config.get('user')) || {}; } catch (e) {}
+  try { ls = JSON.parse(window.localStorage.getItem('user') || '{}') || {}; } catch (e) {}
+  if (!signedIn(cfg)) { cfg = {}; }
+  if (!signedIn(ls)) { ls = {}; }
+  var st = {{EA - Core - stored_identity}} || {};          // section 4; {} when nothing is stored
+  var dlType = s({{EA - Core - salla_user_type}}).toLowerCase();
+  var dlSigned = /^(user|customer)$/.test(dlType);
+
+  var out = {};
+  out.em = first(email({{EA - Core - salla_customer_email}}), email({{EA - Core - salla_user_email}}),
+                 email({{EA - Core - stape_user_email}}), email(cfg.email), email(sg.customerEmail), email(ls.email));
+  out.ph = first(phone({{EA - Core - salla_customer_phone_plus}}), phone({{EA - Core - salla_customer_phone}}),
+                 phone({{EA - Core - salla_user_mobile}}), phone({{EA - Core - stape_user_phone}}),
+                 phone(cfg.mobile), phone(sg.customerMobile), phone(ls.mobile));
+  out.phone_e164 = out.ph ? '+' + out.ph : '';
+  out.fn = first(name({{EA - Core - salla_user_first_name}}), name({{EA - Core - stape_user_first_name}}),
+                 name(cfg.first_name), name(sg.firstName), name(ls.first_name));
+  out.ln = first(name({{EA - Core - salla_user_last_name}}), name({{EA - Core - stape_user_last_name}}),
+                 name(cfg.last_name), name(sg.lastName), name(ls.last_name));
+
+  var g = first(s({{EA - Core - salla_user_gender}}), s(cfg.gender), s(ls.gender)).toLowerCase();
+  out.ge = g === 'male' || g === 'm' ? 'm' : g === 'female' || g === 'f' ? 'f' : '';
+
+  var cc = first(dlSigned ? s({{EA - Core - salla_user_country_code}}) : '', s(cfg.country_code), s(ls.country_code)).toLowerCase();
+  out.country = /^966/.test(out.ph) ? 'sa' : /^[a-z]{2}$/.test(cc) ? cc : '';
+
+  var id = first(dlSigned ? s({{EA - Core - salla_user_id}}) : '', s({{EA - Core - stape_user_customer_id}}),
+                 s(cfg.id), s(sg.customerId), s(ls.id));
+  out.external_id = /^[1-9]\d{0,15}$/.test(id) ? id : '';
+
+  // Stored identity fills what this page does not know. Stored values may be SHA-256.
+  var keys = ['em', 'ph', 'phone_e164', 'fn', 'ln', 'ge', 'country', 'external_id'];
+  for (var i = 0; i < keys.length; i++) { if (!out[keys[i]] && st[keys[i]]) { out[keys[i]] = st[keys[i]]; } }
+  return out;
+}
+```
+
+Variables it needs that the client-side skills do not create: `EA - Core - salla_user_*` (Data Layer Variables on `user.id`, `user.type`, `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`), `EA - Core - stape_user_*` (Data Layer Variables on `user_data.email_address`, `user_data.phone_number`, `user_data.first_name`, `user_data.last_name`, `user_data.customer_id`), and `EA - Core - stored_identity` (section 4).
+
+**Age rule [decide].** A store that sells to families may require that nothing is sent for a customer whose birthday shows a minor. If the owner asks for it, add: when `user.birthday` (string, or object with `date`) gives an age under 18, return `{}`. Do not add a rule that returns `{}` merely because the dataLayer has not reported a user type yet: that rule discards known customers whenever GTM runs before `twilight::init`.
+
+**Account change.** When the signed-in customer ID on the page differs from the stored `external_id`, the page's customer wins for every field and the stored identity is overwritten. Never merge two customers.
+
+### 3.4 Timing
+
+`twilight::init`, `salla.config` and `window.stapeGtm` can become available after GTM starts.
+
+- PageView: fire the pixel tag and the Data Tag on one trigger that waits for identity with a bounded fallback — the first of `twilight::init` (when it arrives after the container loads) or DOM Ready, once per page. A PageView fired at Container Loaded usually has no customer.
+- ViewContent and Purchase: same pattern. Fire when the Salla event arrives and identity is ready; otherwise on the first of `twilight::init`, DOM Ready (ViewContent) or Window Loaded (Purchase). Fire once.
+- The pixel tag and the Data Tag always share that trigger, so they share the event ID.
+
+---
+
+## 4. Customer data persistence in cookies
+
+**Requirement:** a customer who was identified once — signed in, or bought as a guest — stays identified on later page views, product views and add-to-carts in the same browser, for every platform. This is the largest single lever on match quality for upper-funnel events, where most visitors are not signed in.
+
+Three layers. Build all three.
+
+### 4.1 Layer A — the browser already remembers the signed-in customer [seen]
+
+Salla keeps the last signed-in customer in `localStorage.user`, and `salla.config.get('user')` and `window.stapeGtm.customer*` return it on later pages. Section 3 reads them. This costs nothing and stores nothing new. It does not cover a guest buyer or a browser where Salla cleared its storage.
+
+### 4.2 Layer B — the `stape` cookie, written by the Data Tag [design]
+
+The Stape Data Tag can store any row it sends. Facts from the template code:
+
+- `store: cookies` writes one JSON cookie named `stape` holding every stored key. `localStorage` writes one item named `stape`. `all` writes both.
+- The Data Tag sets the cookie with **no max-age**. The server's Data Client re-sets it for **two years** when its `prolongCookies` option is on. Both sides are required.
+- The value stored is the value **after** the row's `transformation`. With `none` it is plain text, readable by any script on the page.
+- An empty value is never stored and never erases an older stored value.
+- Reader: the Stape **Data Variable** template (web). Its `name` field looks in `localStorage.stape`, then the `stape` cookie, then a cookie `stape_<name>`.
+
+Build:
+
+1. On **every** Data Tag, add `custom_data` rows that store the customer, taken from the identity variable. Storage of hashes is the default:
+
+   | Row name | Value | `transformation` | `store` |
+   |---|---|---|---|
+   | `id_em` | `{{EA - Core - customer_em}}` | `sha256hex` | `cookies` |
+   | `id_ph` | `{{EA - Core - customer_ph}}` (digits, no `+`) | `sha256hex` | `cookies` |
+   | `id_ph_e164` | `{{EA - Core - customer_phone_e164}}` | `sha256hex` | `cookies` |
+   | `id_fn` | `{{EA - Core - customer_fn}}` | `sha256hex` | `cookies` |
+   | `id_ln` | `{{EA - Core - customer_ln}}` | `sha256hex` | `cookies` |
+   | `id_country` | `{{EA - Core - customer_country}}` | `none` | `cookies` |
+   | `id_ge` | `{{EA - Core - customer_ge}}` | `none` | `cookies` |
+   | `id_external_id` | `{{EA - Core - customer_external_id}}` | `none` | `cookies` |
+
+   Two phone hashes are stored because Meta and Snapchat hash the digits and Google and TikTok hash the `+` form. A hashing row forces the Data Tag to POST.
+
+   **[decide] Plain storage.** Setting `transformation: none` on the contact rows stores plain email and phone in a script-readable two-year cookie. It is simpler and lets every tag hash for itself, but it is a privacy exposure. Use it only with the owner's written approval.
+
+2. Create one Data Variable per stored key (`EA - Core - stored_em` reading `id_em`, and so on) and a Custom JavaScript variable `EA - Core - stored_identity` that returns `{em, ph, phone_e164, fn, ln, ge, country, external_id}` from them, dropping anything that is not a 64-hex hash for the five hashed keys.
+
+3. The identity variable falls back to the stored values (the last block of 3.3). On a page where the customer is unknown, the accessors therefore return SHA-256 values. Every tag in this repo's builds accepts them:
+
+   | Tag | Plain value | 64-hex value |
+   |---|---|---|
+   | Meta Pixel advanced matching | hashed by `fbq` | sent as given |
+   | Stape Facebook Conversion API | hashed by the tag | kept |
+   | TikTok Pixel | `email`, `phone` fields with `hash: non-hashed` | `sha256_email`, `sha256_phone` fields with `hash: hashed` — the template takes one mode per tag, so give the tag a variable that returns the hash in both cases (hash plain values in the variable) |
+   | Stape TikTok Events API | hashed by the tag | kept |
+   | Snap Pixel | `user_email`, `user_phone_number` | `user_hashed_email`, `user_hashed_phone_number` |
+   | Snap Conversions API tag | hashed by the tag | kept |
+   | Google user-provided data | normalised and hashed by Google | accepted as `sha256_email_address`, `sha256_phone_number` |
+
+   For Meta and Snapchat use the `id_ph` hash; for TikTok and Google use `id_ph_e164`.
+
+4. In the server container the Data Client must have `prolongCookies: true`. Without it the cookie dies with the browser session.
+
+### 4.3 Layer C — server-side Event Enhancement, per platform
+
+The Stape Facebook Conversion API tag has `enableEventEnhancement`. When on, it stores the hashed user data of each event in a cookie `_gtmeec` (HttpOnly, 90 days) and fills later events that lack those fields. It is independent of Layer B and not readable by page scripts. The Meta reference covers the settings and the trap that silently defeats it. The TikTok and Snapchat server templates have no such storage; they depend on Layers A and B.
+
+### 4.4 Rules
+
+- Persistence is customer data processing. Apply the store's consent policy to writing and reading the cookie exactly as to sending the data. [decide]
+- Clear stored identity when the customer signs out, if the store's policy asks for it. [decide] A shared device otherwise keeps attributing a second person's browsing to the first.
+- Never store payment data, addresses or the full name.
+- Lifetimes: `stape` two years (while prolonged), `_gtmeec` 90 days.
+
+---
+
+## 5. `external_id`
+
+`external_id` is the **signed-in Salla customer ID**, a positive integer of up to 16 digits. Sources, in order: dataLayer `user.id` when `user.type` is `user` or `customer`; Stape `user_data.customer_id`; `salla.config.get('user').id`; `window.stapeGtm.customerId`; `localStorage.user.id`; the stored identity. [seen: all present on a live store for a signed-in customer]
+
+- **Never send a guest's `user.id`.** For a guest Salla returns a 40-character session token. Sending it gives every guest session a different ID, hides the real customer ID from Event Enhancement, and teaches the platform nothing.
+- Send the same value in the browser pixel and the server tag.
+- Send it unhashed to the server; each server tag hashes it. Exception: a Snap Conversions API tag table row named `external_id` is sent as given, so pre-hash it or let the tag pick `user_id` from Event Data, which it hashes.
+- It goes on every event the customer is known on, not only Purchase.
+
+**[decide] Anonymous visitors.** Coverage of `external_id` drops to the share of identified visitors. A store that wants an ID on every event can add a stable first-party visitor ID (for example the Data Client's `_dcid` value) for visitors with no customer ID, the same value in browser and server. It links a visitor's events to each other but matches no platform account. Do not mix: once the customer ID is known, send the customer ID.
+
+---
+
+## 6. City, state, postal code and country
+
+Two sources. Build both, with the customer's own data first.
+
+### 6.1 Option 1 — from the dataLayer or the order
+
+Use this whenever the value exists. Check in Preview, per store, every one of these:
+
+| Where to look | Field | Status |
+|---|---|---|
+| Stape app `user_data` on its events | `city`, `region`, `postal_code`, `country` | [seen] only `country`, on `purchase`. Re-check: the app changes. |
+| Salla `purchase` push, `customer` object | city, address fields | [seen] none. |
+| `salla.config.get('user')`, `twilight::init` `user` | `country_code`; `default_geo_location` (`lat`, `lng`) | [seen] no city or region. `country_code` is reliable only for a signed-in customer. |
+| Purchase webhook forwarded by the Stape app | shipping address: city, region, postal code, country | Not captured. Inspect the payload in server Preview before mapping. |
+
+When a field is present: add it to the identity variable output (`ct`, `st`, `zp`, `country`), send it in the Data Tag `user_data` rows `city`, `region`, `postal_code`, `country`, and store it like the other identity fields (section 4) so later events of the same customer carry it.
+
+### 6.2 Option 2 — from request headers, when option 1 gives nothing
+
+Stape adds location headers to every request reaching the server container once the **GEO Headers** power-up is on: `X-GEO-City`, `X-GEO-Region`, `X-GEO-PostalCode`, `X-GEO-Country`. A hand-built container used `x-geo-city` with the Google load balancer headers `x-gclb-region` and `x-gclb-country`. Read the actual header names in server Preview (Request tab) before creating variables.
+
+Server variables: one **Request Header** variable per header (`EA - RH - geo_city`, `geo_region`, `geo_postal_code`, `geo_country`), and one variable per field that returns the customer's value when Event Data has it and the header value otherwise (`EA - Loc - city`, `region`, `postal_code`, `country`).
+
+### 6.3 Format per platform
+
+| Platform | City | State / region | Postal code | Country | Hashing |
+|---|---|---|---|---|---|
+| Meta (`ct`, `st`, `zp`, `country`) | lowercase, no spaces or punctuation | two-letter code, lowercase | lowercase, no spaces | two-letter ISO, lowercase | The Stape tag hashes plain values. Send plain. |
+| Snapchat (`ct`, `st`, `zp`, `country`) | same | same | same | same | The Snap tag hashes plain values. Send plain. |
+| TikTok (`city`, `state`, `country`, `zip_code`) | plain | plain | hashed by the tag | plain | The Stape tag sends `city`, `state` and `country` **as given**. Send plain text, never a hash. |
+| Google user-provided data (address) | plain | plain | plain | plain | Never hash address fields other than names. |
+
+- Normalise in a variable before the tag: trim, lowercase, strip spaces and punctuation where the table says so. A header value such as `Riyadh` or `SA` hashed as it arrives matches nothing.
+- IP location is the visitor's network location, not the customer's address. Customer or order data always wins.
+- Never map a location row to a variable that can be empty in a template where an empty row erases the automatic value (Meta, section on overrides in the Meta reference).
+
+---
+
+## 7. Event ID — one value per action, shared by browser and server
+
+**Requirement:** for each platform and each event, the browser pixel and the server tag send the same event ID and the same event name. How the ID is generated does not matter. That it is the same on both routes does.
+
+### 7.1 Generator
+
+`EA - Core - event_id` (Custom JavaScript, web):
+
+```js
+function() {
+  var w = window;
+  if (!w.__eaPageEventId) { w.__eaPageEventId = new Date().getTime().toString(36) + Math.random().toString(36).substr(2, 8); }
+  return w.__eaPageEventId + '.' + {{EA - Core - gtm_unique_event_id}};
+}
+```
+
+`EA - Core - gtm_unique_event_id` is a Data Layer Variable on `gtm.uniqueEventId`. Every tag that fires on the same GTM event reads the same value; a different dataLayer push gets a different value. [seen: Meta reports 98–100% of browser and server events paired with this generator]
+
+**Purchase uses the order ID instead** (`{{EA - Core - salla_order_id}}`, Salla's `0.order_id`). It is stable across a thank-you page reload and is the only value a webhook can reproduce (section 10).
+
+### 7.2 Where the ID goes
+
+| Platform | Browser tag field | Web → server | Server tag field |
+|---|---|---|---|
+| Meta | Meta Pixel template `eventId` | Data Tag `custom_data` row `event_id` | Facebook Conversion API `serverEventDataList` row `event_id` (or automap from Event Data `event_id`) |
+| TikTok | TikTok Pixel template `event_id` (De-duplication) | same row | TikTok Events API `eventId` |
+| Snapchat | Snap Pixel template `client_dedup_id` — the direct field, never `additional_init_data` | same row | Snap Conversions API `serverParameters` row `event_id` |
+| GA4 | not applicable: one hit, forwarded by the server | — | — |
+| Google Ads | `transaction_id` on purchase | GA4 hit | taken from the hit |
+
+All three ad platforms receive the **same** ID for one action. One Data Tag row serves them all.
+
+### 7.3 Rules
+
+- Browser event name and server event name must be the platform's same event. Example: a TikTok pixel template that offers `CompletePayment` and no `Purchase` requires `CompletePayment` on the server tag too.
+- An ID is created once per action and reused on retries. Never regenerate it in the server container.
+- If a browser tag cannot carry an ID (a base-code page view such as `ttq.page()`), either replace it with a call that can, or do not send that event from the server.
+- Check the pair in the platform's own tool, per event (section 14). Equal variables in GTM do not prove the platform received equal values.
+
+---
+
+## 8. Click IDs and browser IDs
+
+| Platform | Click ID in the landing URL | Cookie holding it | Browser ID cookie | Who writes the cookies |
+|---|---|---|---|---|
+| Meta | `fbclid` | `_fbc` = `fb.1.<ms>.<fbclid>` | `_fbp` | The pixel, and the Stape Facebook tag on every server event: `_fbc` and `_fbp` for 90 days. The tag builds `_fbc` from an `fbclid` found in `page_location` when it differs from the stored one. No field switches this off. `generateFbp` creates `_fbp` when missing. |
+| TikTok | `ttclid` | `ttclid` (30 days) | `_ttp` (about 13 months) | The pixel, and the Stape TikTok tag. `generateTtp` creates `_ttp` when missing. |
+| Snapchat | `ScCid` | `_scclid` (1 year) | `_scid` (1 year) | The pixel, and the Snap server tag. |
+| Google | `gclid`, `gbraid`, `wbraid` | `_gcl_aw`, `FPGCLAW` and related | `_ga`, `FPID` | The Google tag and the server Conversion Linker. |
+
+- **The page URL sent to the server must keep the click ID.** If the build cleans URLs of personal data, the allow-list must keep `fbclid`, `ttclid`, `sccid` (match without regard to case), `gclid`, `gbraid`, `wbraid`, `dclid`, `msclkid` and the `utm_*` parameters.
+- Cookies reach the server as request cookies when the tagging server is a subdomain of the store. Verify in server Preview that `_fbp`, `_fbc`, `ttclid`, `_ttp`, `_scid` and `_scclid` are present on the incoming request. If any is missing, set the Data Tag's `add_common_cookie` to true: it copies `_fbc`, `_fbp`, `_gtmeec`, `ttclid`, `_ttp`, `_scid`, `_scclid` into the body as `common_cookie`.
+- **Never write a click ID or browser ID into a tag's user-data table from a variable that can be empty.** In the Stape Facebook tag an empty `fbc` or `fbp` row removes the value the tag built itself. Let the tags read them.
+- **Never fabricate a click ID.** A visitor who did not come from an ad has none. Coverage below 100% is correct.
+- **Snapchat:** `sc_click_id` is the click ID (`ScCid` / `_scclid`). `sc_cookie1` is `_scid`. They are different values; do not map one to the other.
+- A server-set cookie lives its full lifetime in Safari only when the tagging server shares the store's IP range or the store uses Stape's Custom Loader with Cookie Keeper. Check `window.stapeGtm.cookie_keeper`.
+
+### Why a 90-day click cookie is kept
+
+The cookie lifetime is how long the store remembers the click. It is not the attribution window. Each platform credits a conversion only inside its own window whatever the cookie says. A longer cookie therefore does not make a platform claim older conversions; a shorter one only loses matches for customers who return after a week on browsers that cap script cookies. Two platforms claiming the same order is a reporting question, answered by comparing against orders and GA4, not by shortening cookies.
+
+---
+
+## 9. The transport
+
+### 9.1 Web: Stape Data Tag (one per event)
+
+Template: Stape **Data Tag** from the Community Template Gallery (`stape-io/data-tag`). Read the real tag type from the installed template. One tag per event, named `EA - Data Tag - <Event>`, on the same trigger as the event's pixel tags.
+
+Parameters [seen on a working build]:
+
+```json
+{
+  "event_type": "custom",
+  "event_name_custom": "ViewContent",
+  "gtm_server_domain": "{{EA - Core - server_url}}",
+  "request_path": "/data",
+  "request_type": "post",
+  "protocol_version": "2",
+  "add_data_layer": false,
+  "add_common": true,
+  "add_common_cookie": false,
+  "add_consent_state": false,
+  "useFetchInsteadOfXHR": true,
+  "user_data": [
+    {"name": "email_address", "value": "{{EA - Core - customer_em}}",          "transformation": "none", "store": "none"},
+    {"name": "phone_number",  "value": "{{EA - Core - customer_phone_e164}}",  "transformation": "none", "store": "none"},
+    {"name": "first_name",    "value": "{{EA - Core - customer_fn}}",          "transformation": "none", "store": "none"},
+    {"name": "last_name",     "value": "{{EA - Core - customer_ln}}",          "transformation": "none", "store": "none"},
+    {"name": "gender",        "value": "{{EA - Core - customer_ge}}",          "transformation": "none", "store": "none"},
+    {"name": "db",            "value": "{{EA - Core - customer_db}}",          "transformation": "none", "store": "none"},
+    {"name": "city",          "value": "{{EA - Core - customer_ct}}",          "transformation": "none", "store": "none"},
+    {"name": "region",        "value": "{{EA - Core - customer_st}}",          "transformation": "none", "store": "none"},
+    {"name": "postal_code",   "value": "{{EA - Core - customer_zp}}",          "transformation": "none", "store": "none"},
+    {"name": "country",       "value": "{{EA - Core - customer_country}}",     "transformation": "none", "store": "none"},
+    {"name": "user_id",       "value": "{{EA - Core - customer_external_id}}", "transformation": "none", "store": "none"}
+  ],
+  "custom_data": [
+    {"name": "event_id",      "value": "{{EA - Core - event_id}}",       "transformation": "none", "store": "none"},
+    {"name": "event_time",    "value": "{{EA - Core - event_time}}",     "transformation": "none", "store": "none"},
+    {"name": "page_location", "value": "{{EA - Core - clean_page_url}}", "transformation": "none", "store": "none"},
+    {"name": "page_referrer", "value": "{{EA - Core - clean_referrer}}", "transformation": "none", "store": "none"}
+    /* + the event's commerce rows, + the id_* storage rows of section 4.2 */
+  ]
+}
+```
+
+- `phone_number` carries the `+` form (E.164). TikTok and Google need it as it is. The Stape Facebook tag removes non-digits before hashing and the Snap tag's automatic path removes the `+`, so the same row serves them. A stored phone hash cannot be converted, which is why section 4.2 stores both forms: map the digits hash for Meta and Snapchat and the `+` hash for TikTok and Google.
+- **`add_data_layer` stays false.** Salla's dataLayer holds payment and address data. Send named rows only.
+- The event name set here is what the server triggers match. Use one naming scheme for all platforms (`PageView`, `ViewContent`, `Search`, `AddToWishlist`, `AddToCart`, `InitiateCheckout`, `Purchase`) and map to each platform's own name in its server tag.
+- Commerce rows per event: `content_type`, `content_ids`, `contents`, `content_name`, `content_category`, `num_items`, `currency`, `value`, `search_string`, and for Purchase `transaction_id` = the order ID. Platforms that want other shapes (TikTok `contents` with `content_id`, GA4-style `items`) get their own rows built by their own variables.
+- `event_time` is Unix seconds at dispatch.
+
+### 9.2 Server: Data Client
+
+Template: Stape **Data Client** (`stape-io/data-client`). Client name exactly `Data Client`: every server trigger filters on it.
+
+```json
+{
+  "path": [{"path": "/data"}],
+  "generateClientId": true,
+  "prolongCookies": true,
+  "httpOnlyCookie": false,
+  "acceptMultipleEvents": false,
+  "exposeFPIDCookie": false,
+  "responseStatusCode": "200",
+  "returnResponseEarly": false
+}
+```
+
+What it does [template code]: claims `/data`; writes `_dcid` (client ID, two years); **re-sets the `stape` cookie for two years** when `prolongCookies` is on; fills `ip_override` from the request's remote address, `user_agent`, `language`, the page fields, `timestamp` and `unique_event_id`; and builds a `user_data` object from the top-level email, phone, name, city, region and country keys when the request has none.
+
+### 9.3 Server variables and triggers
+
+- Event Data variables named `EA - ED - <key>` for every row the Data Tag sends: `event_id`, `event_time`, `page_location`, `page_referrer`, `email_address`, `phone_number`, `first_name`, `last_name`, `gender`, `db`, `city`, `region`, `postal_code`, `country`, `user_id`, `transaction_id`, `value`, `currency` and the commerce keys.
+- One trigger per event, shared by every platform: `EA - Trigger - Data - <Event>` = Custom, `Client Name` equals `Data Client` and `Event Name` equals the event. The Purchase trigger also requires `transaction_id` to match `^\d+$`, `value` to match `^\d+(\.\d+)?$` and `currency` to match `^[A-Z]{3}$`.
+- IP address and user agent: server tags read `ip_override` and `user_agent` from Event Data. Confirm in server Preview that `ip_override` is the visitor's address and not a proxy's. When the store sits behind a CDN, the real address may be in a forwarding header.
+
+### 9.4 Transformations
+
+An "Exclude parameters" transformation that removes customer keys from Event Data before a tag reads them is a privacy guard for tags that must not receive them (GA4). **Do not apply one to an ad-platform tag in a way that removes the fields that tag is supposed to send.** A transformation that strips `user_data`, `city`, `state`, `region`, `zip` or `postal_code` from the Meta tags leaves automapping and Event Enhancement with nothing to work on.
+
+---
+
+## 10. Purchase: browser route and webhook route
+
+The browser purchase (thank-you page) carries cookies, click IDs and the visitor's IP. It is lost when the thank-you page never loads: closed tab, payment-gateway redirect, in-app browser. The Salla order webhook, forwarded by the Stape app, arrives for every order but comes from Salla's servers.
+
+Build the browser route first. Add the webhook route only after the checks below.
+
+| Check | Why |
+|---|---|
+| Inspect the real webhook request in server Preview | Its shape is not documented here. Do not map fields from memory. |
+| **One order identifier on both routes** | The browser purchase uses `0.order_id` as event ID. Salla also has an order number (`reference_id`), and the Stape app can use either. Find a field in the webhook equal to the browser's event ID. If none exists, change the browser's ID to a value the webhook does carry, on every platform at once. Two different IDs count every order twice. |
+| Same event name per platform | As section 7.3. |
+| Phone | Salla sends the mobile number and its country code as separate fields in webhooks. Join them before any hashing. |
+| IP address and user agent | The request's own address is Salla's server. Use the shopper's address and user agent from the payload when present; otherwise send none. Never send the server's. |
+| Cookies and click IDs | The Stape app attaches the cookies it collected before checkout. Confirm `_fbp`, `_fbc`, `ttclid`, `_ttp`, `_scid`, `_scclid` in the request. |
+| Retries | Salla retries a webhook that is not acknowledged. The event ID must be identical on every retry, and the server must not send the same order twice. |
+| Order status | Send only orders the store counts as sales. Decide unpaid bank transfers, cash on delivery and cancellations with the owner. [decide] |
+| Value | The same revenue basis as the browser route (net of tax and shipping, or paid total). [decide] |
+| Event time | The order's creation time, not the time the webhook arrived. |
+
+Platforms keep the first event they receive for an ID. When the webhook usually arrives first, the richer browser event is discarded; when both carry the same customer data that does not matter. Make the webhook event as complete as the browser event.
+
+Browser-side reload protection stays: the purchase tags are blocked when the order ID is already in the browser's order memory.
+
+---
+
+## 11. What a server build changes in the client-side build
+
+Apply these to the existing client-side tags when adding the server route. They override the sample payloads in the client-side references.
+
+1. **Every pixel tag carries an event ID** (section 7.2), not only Purchase.
+2. **Every pixel tag carries matching data** from the identity accessors: email, phone, first name, last name, `external_id`, and gender, birth date, country, city, state and postal code where the template has fields for them. Meta Pixel: `advancedMatching: true` with an `advancedMatchingList` of `em`, `ph`, `fn`, `ln`, `ge`, `db`, `external_id`, `ct`, `st`, `zp`, and the template's country key.
+3. **Identity comes from `EA - Core - customer`**, never from one dataLayer path.
+4. **Pixel tag and Data Tag share one trigger** per event, including the identity-ready triggers of section 3.4.
+5. **A Meta-enabled Conversions API integration stays off** (`optInMetaCAPI: false`); the server container is the only server source.
+6. Consent settings on the pixel tag and its Data Tag are identical.
+
+---
+
+## 12. One source per platform
+
+Count every route that can send an event to a pixel or dataset. Exactly one browser source and one server source may remain.
+
+| Possible extra source | How to detect it | Action |
+|---|---|---|
+| Salla's native integration (Meta, Snapchat, TikTok, Google Analytics, Google Ads) | First dataLayer push: `store.facebook_pixel_id`, `store.snapchat_pixel_id`, `store.google_analytics_id` non-null. Pushes named `services::tiktok_pixel.init`, `services::adwords.init`, `services::google_analytics.init`. Network requests to the platform before GTM loads. | Stop and tell the owner. The native integration and GTM on the same ID double count. One of them goes. |
+| A Salla app that installs a pixel or Conversions API | The store's installed apps; unknown scripts calling the pixel | Same. |
+| Meta-enabled Conversions API (Conversions API Gateway, "OpenBridge") | Events Manager → the dataset's settings. In data: server events for a dataset exist before the server container was published, or server events lack fields the server tag always sends (for example `order_id` on Purchase). | Turn it off, after confirming the server container's purchases equal the store's orders. |
+| GTM loaded twice | Two `gtm.js` entries in the dataLayer; `window.stapeGtm.insert_gtm_snippet` true and a pasted snippet in the store | Keep one. |
+| Theme code calling `fbq`, `ttq`, `snaptr`, `gtag` | Page source | Remove or stop. |
+| The Stape app's ecommerce events and Salla's own events both wired to tags | Two tags of one platform on one action | Section 2.2: choose one. |
+
+---
+
+## 13. Consent, privacy and secrets
+
+- Every pixel tag, Data Tag and server tag is gated by the store's approved consent state. Unknown permission means blocked. A missing banner is not permission. The Data Tag sends the consent state (`add_consent_state`) when the server tags need it, and the server tags' consent setting is `required` when the policy says so. [decide]
+- Customer fields go only to the platforms the owner approved, and never to GA4 parameters, URLs, page titles, logs or screenshots.
+- **Access tokens** (Meta, TikTok, Snapchat) are secrets. A Constant variable is readable by everyone with read access to the container and is returned by the GTM API. Keep read access to the server container narrow, never paste a token into a chat, a note, a commit or a report, and rotate a token that was exposed. This repository never contains one.
+- Never store or send payment data, the Apple Pay token, shipping contact, or the full name.
+
+---
+
+## 14. Verification before anything is published
+
+Nothing in this file is done until these pass. Use GTM Preview on the web workspace and server Preview together, with one approved test order. Preview sends real events.
+
+**Identity**
+
+1. Signed-in customer, page where `twilight::init` reports guest: `EA - Core - customer` returns email, phone, both names and a numeric `external_id`.
+2. Guest who never signed in: every identity accessor is `undefined`; no tag sends a guest token.
+3. Sign in, then sign out, then load a page: the identity accessors return stored values (64-hex for contact fields) and the outgoing server request still has email and phone.
+4. Close the browser, reopen, load a page: same result. This proves the `stape` cookie was prolonged.
+5. Sign in as a different customer: the new customer's data is sent and stored; nothing of the first remains.
+6. Synthetic values: the SHA-256 of `customer@example.com` and of `966500000000` in the platform request equal hashes computed independently. A value is hashed exactly once.
+
+**Event ID**
+
+7. For each event and each platform: the browser request and the server request carry the same event ID and the platform's same event name.
+8. Two add-to-carts in one page get two IDs. A thank-you page reload does not send a second Purchase.
+9. Each platform's own tool reports the pair as deduplicated: Meta Events Manager (test events, and the dataset's deduplication rate), TikTok Events Manager, Snap Events Manager.
+
+**Transport and data**
+
+10. Server Preview, incoming request: the platform cookies of section 8 are present; `ip_override` is the visitor's address.
+11. A landing URL with `fbclid` produces an `fbc` on the first server event. A landing with `ttclid` and with `ScCid` likewise.
+12. Location: with customer data present it is used; with none the header value is used; the value is in the platform's format.
+13. No customer field appears in a GA4 request.
+
+**Single source**
+
+14. Section 12 table re-checked with the build in Preview: one browser event and one server event per action per platform.
+
+Then run the repo's pre-publication audit (`audit/README.md`) and stop. Publishing is the owner's.

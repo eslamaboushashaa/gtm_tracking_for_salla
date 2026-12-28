@@ -45,7 +45,7 @@ Defaults for the sample store
 - **TikTok's template does not load the pixel.** The Custom HTML base tag is mandatory.
 - **Purchase event name**: TikTok renamed CompletePayment → Purchase for web on 1 May 2025 (legacy name still accepted). Use `Purchase` if the installed template's event dropdown offers it, otherwise `CompletePayment`. Never type a value the dropdown doesn't contain.
 - Manual contents: `enhance_ecomm: false`. Salla is not GA4-shaped; the auto-ecommerce toggle would send empty events.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - Purchase value = `0.prices.total`, the amount paid including shipping.
 - AddToWishlist carries no product data. Never fill it from `0.id`.
 - **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
@@ -69,7 +69,7 @@ Follow `reference.md` → **PROCEDURE**, Steps 1–10, in order:
 4. **Naming:** tags `EA - TikTok Pixel - <TikTokEventName>`; TikTok variables `EA - TikTok Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
 5. **The Pixel ID lives only in `EA - TikTok Pixel - pixel_id`** — including inside the base Custom HTML.
 6. Every entity gets a folder and a `notes` value at creation time.
-7. Never read `payments::apple-pay.authorized.init` or send `customer.name`.
+7. Never read `payments::apple-pay.authorized.init` or send `customer.name`. First and last name come from the separate `first_name` and `last_name` fields, never from splitting the full name.
 
 ## Common mistakes
 

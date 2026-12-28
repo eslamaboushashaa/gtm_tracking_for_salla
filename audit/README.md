@@ -4,7 +4,7 @@ Use this file as a read-only agent prompt. Audit the named store, unpublished we
 
 For each enabled platform read the matching implementation reference. Use the current store and catalog to verify sample assumptions.
 
-[chatgpt](../chatgpt/skill/chatgpt-ads-pixel-gtm-salla/reference.md) · [ga4](../ga4/skill/ga4-gtm-salla/reference.md) · [google-ads](../google-ads/skill/google-ads-gtm-salla/reference.md) · [meta](../meta/skill/meta-pixel-gtm-salla/reference.md) · [snapchat](../snapchat/skill/snap-pixel-gtm-salla/reference.md) · [tiktok](../tiktok/skill/tiktok-pixel-gtm-salla/reference.md)
+[chatgpt](../chatgpt/client-side/skill/chatgpt-ads-pixel-gtm-salla/reference.md) · [ga4](../ga4/client-side/skill/ga4-gtm-salla/reference.md) · [google-ads](../google-ads/client-side/skill/google-ads-gtm-salla/reference.md) · [meta](../meta/client-side/skill/meta-pixel-gtm-salla/reference.md) · [snapchat](../snapchat/client-side/skill/snap-pixel-gtm-salla/reference.md) · [tiktok](../tiktok/client-side/skill/tiktok-pixel-gtm-salla/reference.md)
 
 Every check starts as untested. Record configuration, observed traffic and platform receipt separately.
 
@@ -54,7 +54,7 @@ Use the actual configured trigger inventory. For each row also test an action th
 
 ## Salla purchase and checkout checks
 
-1. Save the [approved receipt mapping](../ga4/skill/ga4-gtm-salla/reference.md#reconcile-the-receipt-before-choosing-a-purchase-value) and distinguish amount due from payment collected. Example in SAR with all charges before VAT and no other adjustments. Merchandise 90 + shipping 12 + COD fee 6 + tax 16.20 = total 124.20. Under Google's standard mapping check `value=90` and, where configured, `order_total=124.2`. For an explicit gross exception check `items_subtotal=90` and `value=124.2`. Record the exception and any effect on imported Ads goals. Verify the typed final payload and GA4 DebugView, including payment method, transaction ID and quantities.
+1. Save the [approved receipt mapping](../ga4/client-side/skill/ga4-gtm-salla/reference.md#reconcile-the-receipt-before-choosing-a-purchase-value) and distinguish amount due from payment collected. Example in SAR with all charges before VAT and no other adjustments. Merchandise 90 + shipping 12 + COD fee 6 + tax 16.20 = total 124.20. Under Google's standard mapping check `value=90` and, where configured, `order_total=124.2`. For an explicit gross exception check `items_subtotal=90` and `value=124.2`. Record the exception and any effect on imported Ads goals. Verify the typed final payload and GA4 DebugView, including payment method, transaction ID and quantities.
 2. Exercise a failed submission. A cart may display a quantity the checkout rejects. An HTTP 422 with `cart_error.code=max_qty` or a `cart::submit.failed` message must not trigger begin_checkout, InitiateCheckout or purchase. Reconcile stock and obtain approval for any change to a real test order. Test a separate successful transition.
 3. With Network preservation enabled, inspect the actual event name in query parameters or POST form data. A successful automatic `SubscribedButtonClick` is insufficient evidence of InitiateCheckout. Count distinct source requests, match exact event names and IDs across browser and server, and revisit processing status after it settles. Keep missing sources visible even when a server row says Deduplicated. Never infer a transaction count from the raw Test Events row count.
 4. Compare the published versions and the preview workspaces. Resolve any sync conflict against the intended live version after comparing local changes and references. Recheck the changes list and compile before trusting a retest. Remove temporary test codes after testing without discarding anyone else's edits.
@@ -136,3 +136,12 @@ Record environment, time zone, test window, verified IDs, workspace versions and
 Use PASS only for verified applicable stages. Use FAIL for a mismatch, BLOCKED for missing access or unsafe tests, UNTESTED for pending work and N/A only with a reason. A successful compilation, a fired tag and an HTTP 200 are different observations. None alone proves processing or attribution.
 
 Recommend HOLD for wrong destinations, identity leakage, consent violations, missing or duplicated key events, incorrect totals or unresolved required checks. For every issue give the reproduction, affected parameter and stage, likely cause, suggested fix and exact retest. Record per-event match quality with capture date separately from accuracy. List remaining monitoring after release and stop without publishing.
+
+## Server-side builds
+
+When the store has a server container, also run the verification list in [`server-side-core/foundation.md`](../server-side-core/foundation.md) (section 14) and the platform checks in each server-side `reference.md`. The four results that decide whether a server build is correct:
+
+1. **Identity** reaches every event of an identified customer, including an anonymous visit after sign-out, and no guest token is sent as `external_id`.
+2. **Event ID**: the browser request and the server request of the same action carry the same ID and the platform's same event name, and the platform's own tool shows the pair as deduplicated.
+3. **One source**: one browser event and one server event per action per platform. No native Salla integration, Meta-enabled Conversions API, second GTM load or theme script on the same ID.
+4. **Purchase**: one per order on every route, same order identifier on the browser route and the webhook route, value on the agreed basis.
