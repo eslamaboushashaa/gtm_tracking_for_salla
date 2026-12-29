@@ -690,6 +690,8 @@ return undefined;
 
 **Empty rows.** The TikTok and Snapchat tags skip an empty row. The Facebook tag does not: an empty identity row erases what Event Enhancement restored. Its identity rows need the `EA - Meta User - *` variables of the Meta reference.
 
+**First make sure Preview runs the new container.** The tagging server can keep an older copy for a while after a change (about 15 minutes on one Stape server), and the debugger still says `QUICK_PREVIEW`. Open the Variables tab of an event and look for a variable you just added. If it is missing, nothing seen there counts: wait, reopen Preview and send the event again.
+
 **Check** in server Preview, for each platform, on a signed-in visit, a later signed-out visit and a first visit with a test click ID: compare the outgoing request with the one automapping sent before. Same fields, same hashes, and new browser IDs equal to the cookies in the response.
 
 ---
