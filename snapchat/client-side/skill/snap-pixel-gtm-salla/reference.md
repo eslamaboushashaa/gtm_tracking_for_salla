@@ -1,102 +1,4 @@
-# Meta (Facebook) Pixel via GTM — Salla Stores — Reusable Prompt
-
-Paste everything below the line into any LLM agent that has a **GTM MCP server** connected (a browser tool is optional but enables the live-store checks).
-Fill in the INPUTS in Step 0. Verify the actual store before building.
-(Claude Code users: install the skill in `skill/meta-pixel-gtm-salla/` instead — same workflow.)
-
----
-
-You are setting up the Meta (Facebook) Pixel on a Salla store through Google Tag Manager. Follow the workflow below step by step, in order. "The reference" means the REFERENCE section at the end of this prompt.
-
-
-## WORKFLOW
-
-## Before building or auditing
-
-For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
-
-Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
-
-## Overview
-
-Verify this sample workflow against the current store: seven Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
-
-The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in the REFERENCE section at the end of this prompt. Read it before Step 1.
-
-## Step 0 — Inputs gate
-
-```
-GTM account ............ <name or ID>
-GTM container .......... <name or GTM-XXXXXXX>
-Meta Pixel ID .......... <15–16 digits, from Events Manager>
-```
-
-If any is missing: ask for it and **stop**. No GTM reads, no browsing.
-
-## What gets built
-
-| Tag | Meta event | Salla dataLayer event | Data |
-|---|---|---|---|
-| `EA - Meta Pixel - PageView` | PageView | All Pages (`2147479553`) | — |
-| `EA - Meta Pixel - ViewContent` | ViewContent | `Product Viewed` | full |
-| `EA - Meta Pixel - Search` | Search | `Products Searched` | search term only |
-| `EA - Meta Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | event only — Salla sends no product |
-| `EA - Meta Pixel - AddToCart` | AddToCart | `Product Added` | full |
-| `EA - Meta Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | value + currency only |
-| `EA - Meta Pixel - Purchase` | Purchase | `Order Completed` | full, `eventId` = order ID |
-
-Plus, only if the store needs it: `EA - Meta Pixel - AddToCart - Bought Together` (reference: bought-together check).
-
-Defaults for the sample store
-- `content_ids` / `contents[].id` = Salla's numeric product ID (`0.id`, `product_id` on orders). Flag that it must match the catalog's retailer IDs.
-- Purchase value = `0.prices.total`, the amount paid including shipping. Never `0.total` (products only).
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
-- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
-- AddToWishlist carries no product data. Never fill it from `0.id`.
-- **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
-
-## Workflow
-
-Follow the REFERENCE → **PROCEDURE**, Steps 1–10, in order:
-
-1. Locate the container and create the workspace `EA - Meta Pixel` (Step 1).
-2. Live-site checks when a browser tool exists: dataLayer name, native Salla Meta integration (`store.facebook_pixel_id`), theme-injected `fbq`, search frequency, bought-together check (Step 2). A native integration or existing `fbq` means double counting — stop and warn.
-3. Read the Meta Pixel template's real tag type from `___INFO___` (Step 3).
-4. Audit triggers, variables and tags — every page (Step 4).
-5. Folders → `EA - Core` foundation (create only what is missing) → Meta variables → tags (Steps 5–8).
-6. Verify, compile with `quickPreview`, report, stop (Steps 9–10).
-
-## Hard rules
-
-1. **Never publish and never create a container version.** Build, verify, report, stop.
-2. **Reuse before creating.** A Custom Event trigger for the same Salla event, or a Data Layer Variable on the same path, is reused whatever it is called (older builds use `ES - salla_*`).
-3. **Never rename, edit or delete anything that already existed.** GTM resolves variables by name; a rename silently breaks every `{{...}}`.
-4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; Meta variables `EA - Meta Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
-5. **The Pixel ID lives only in `EA - Meta Pixel - pixel_id`.**
-6. Every entity gets a folder and a `notes` value at creation time.
-7. Never read `payments::apple-pay.authorized.init` or send `customer.name`.
-
-## Common mistakes
-
-| Mistake | What actually happens |
-|---|---|
-| Tag `type` guessed as `cvt_<containerId>_<templateId>` | `400 Unknown entity type`. The type is the template's own ID from `___INFO___` (currently `cvt_5RM3Q`). |
-| Purchase also on `purchase` or `mobile::order.placed` | Every order counted two or more times. `Order Completed` is the only source. |
-| AddToCart value from `0.value` | It is left over from `Product Viewed`. Use `EA - Core - salla_add_to_cart_value` (unit price × action quantity). |
-| AddToCart currency from the push | `Product Added` has none. `EA - Core - salla_currency` falls back to the store currency. |
-| Leaving `optInMetaCAPI` at its default | It defaults to `true` and authorises Meta to set up a Conversions API integration for the client. |
-| Sending `customer.email_hashed` to `em` | Send the plain value; `fbq` normalises and hashes it. |
-| `update` with a partial object | `update` replaces the entity; omitted fields are deleted. Send the full object plus the current `fingerprint`. |
-| Reading `gtm_template list` or `quickPreview` into context | Both are 100k+ characters. Save and search the file. |
-| Treating `429 Quota exceeded` as a bad payload | Per-minute API limit. Wait and retry. |
-
-## Report
-
-Container, workspace and folder IDs · template ID used · created versus reused · live-site check results (or which checks could not run) · the partial events and why · the optional WhatsApp `Contact` extra · that `content_ids` must be checked against the catalog · "nothing is published". Then stop.
-
----
-
-# REFERENCE — Meta Pixel via GTM on Salla
+# REFERENCE — Snap Pixel via GTM on Salla
 
 ## Quantity per successful action
 
@@ -106,15 +8,6 @@ This section governs every add example below. Create `EA - Core - action_quantit
 2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
 3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
 4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
-
-## Matching, timing and checkout delivery
-
-- Treat `ph` as a string of digits including country calling code. In a verified Saudi mobile context, 05XXXXXXXX, +9665XXXXXXXX and 009665XXXXXXXX should resolve to 9665XXXXXXXX. Normalize Arabic numerals and remove formatting. Reject invalid or ambiguous numbers. Keep Google's E.164 form separate. Normalize before SHA-256 exactly once, accounting for template auto-hashing. An empty input or the hash of empty text must be omitted.
-- Send integer Unix seconds in `event_time` from the original action through the Data Tag to the CAPI Server Event Data list. Verify the outgoing JSON field separately from a client's internal timestamp. Preserve it on retries. Use the real business event time for delayed webhooks.
-- Confirm browser and server event_name and event_id. A successful tag or a matching order_id in a truncated body does not prove Pixel delivery or deduplication. Preserve Network through checkout and look for the actual InitiateCheckout request. Check content_ids as an array of strings and item prices, quantities, num_items and value as numbers before serialization.
-- If the customer loads after the order, hold the eligible purchase for a verified ready event with a bounded fallback. Apply consent and age rules before mapping. Test both orderings and duplicate receipt pushes.
-
-[Meta user data](https://github.com/facebook/facebook-ruby-business-sdk/blob/main/lib/facebook_ads/ad_objects/server_side/user_data.rb) · [Conversions API parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/)
 
 ## Payload and privacy checks
 
@@ -132,19 +25,19 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 - Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
 - If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
 
-| Field | Expected at runtime |
+| Pixel input | CAPI v3 equivalent |
 |---|---|
-| Purchase value and currency | Required number in major units and uppercase string. For this paid-total policy, 196 plus 7 shipping gives 203 SAR. |
-| content_ids | Real array, even for one ID, e.g. `["0012"]`. Pixel accepts integer or string elements. Prefer exact catalog strings. |
-| contents | Array of objects, e.g. `[{"id":"0012","quantity":2,"item_price":19.5}]`. Include ID and quantity. Use unit price. Check agreement with content_ids when both are used. |
-| content_type, num_items | String product or product_group matching the feed, integer unit sum. Check the Pixel reference for catalog requirements per event. |
-| search_string, content_name, content_category | Optional sanitized strings. Do not invent IDs for checkout or wishlist. |
+| price as numeric event total, currency string | custom_data.value as number, required for PURCHASE, and supported custom_data.currency string |
+| item_ids as array of catalog strings | custom_data.content_ids as string array. Check content_type against product or product_group. |
+| number_items as whole unit count | custom_data.num_items is documented as a string. Verify the actual template conversion. |
+| transaction_id string | custom_data.order_id string |
+| client_dedup_id string | top-level event_id string, identical for the same pixel and event name across both routes |
 
-Pixel matching is optional. Only for authorized Purchase, enable advancedMatching and map em and ph using the verified browser template's auto-hashing inputs. Use trimmed lowercase email and country-code phone digits. The consent placeholder requires an actual CMP mapping of the expected type. Check automatic matching separately.
+Example for two units of item 0012 at 19.50 SAR. Pixel item_ids is `["0012"]`, price is 39 and number_items is 2. Verify the same total and two units on the server. The cross-channel ID window is 48 hours.
 
-For website CAPI send event_name, integer Unix event_time in seconds, action_source website, a sanitized event_source_url, user_data with the actual client_user_agent and permitted match keys, and custom_data for commerce. Hash normalized em and ph once on the server if needed. Keep genuine fbp, fbc, client_ip_address and client_user_agent unhashed. Never manufacture click IDs. Pixel fourth-argument eventID (template eventId) must equal server event_id for the same event name and dataset. Meta checks the pair within 48 hours. Test deduplication in Events Manager. A browser refresh alone does not prove deduplication.
+For authorized PURCHASE only, map user_email and user_phone_number to the current customer's email and country-code phone through a verified auto-hashing Pixel template. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
 
-[Pixel events](https://developers.facebook.com/documentation/meta-pixel/reference) · [CAPI fields](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/v25.0) · [Custom data](https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/custom-data) · [Deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+[Snap parameters](https://developers.snap.com/marketing-api/Conversions-API/Parameters) · [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication) · [Validation](https://developers.snap.com/marketing-api/Conversions-API/UsingTheAPI)
 
 Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
 
@@ -176,49 +69,56 @@ Salla dataLayer shapes were captured from live Salla stores in 2026; every ID an
 
 ## WHAT YOU ARE BUILDING (fixed spec)
 
-**7 tags** on the installed facebook "Meta Pixel" gallery template (+1 conditional, see Step 8c):
+**9 tags** on the installed Snapchat "Snap Pixel" gallery template (+1 conditional, Step 8c):
 
-| Tag name | Meta event | Fires on (Salla dataLayer event) | Data coverage |
+| Tag name | Snap `event_type` | Fires on (Salla dataLayer event) | Data coverage |
 |---|---|---|---|
-| `EA - Meta Pixel - PageView` | PageView | All Pages (built-in `2147479553`) | ✅ |
-| `EA - Meta Pixel - ViewContent` | ViewContent | `Product Viewed` | ✅ full |
-| `EA - Meta Pixel - Search` | Search | `Products Searched` | ✅ search term (no result IDs) |
-| `EA - Meta Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | ⚠️ event only — **Salla sends no product data** |
-| `EA - Meta Pixel - AddToCart` | AddToCart | `Product Added` | ✅ full |
-| `EA - Meta Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | ⚠️ value + currency only — no product IDs in this push |
-| `EA - Meta Pixel - Purchase` | Purchase | `Order Completed` | ✅ full |
-| *(conditional)* `EA - Meta Pixel - AddToCart - Bought Together` | AddToCart | `salla-bought-together::product.added` | only if the bought-together check fails |
+| `EA - Snap Pixel - PAGE_VIEW` | `PAGE_VIEW` | All Pages (`2147479553`) | ✅ |
+| `EA - Snap Pixel - LIST_VIEW` | `LIST_VIEW` | `impressions` | ✅ **Snap-only** |
+| `EA - Snap Pixel - VIEW_CONTENT` | `VIEW_CONTENT` | `Product Viewed` | ✅ full |
+| `EA - Snap Pixel - SEARCH` | `SEARCH` | `Products Searched` | ✅ search term |
+| `EA - Snap Pixel - ADD_TO_WISHLIST` | `ADD_TO_WISHLIST` | `Product Added to Wishlist` (success = true) | ⚠️ event only — no product data |
+| `EA - Snap Pixel - ADD_CART` | `ADD_CART` | `Product Added` | ✅ full |
+| `EA - Snap Pixel - START_CHECKOUT` | `START_CHECKOUT` | `checkout::started` | ⚠️ value + currency only |
+| `EA - Snap Pixel - PURCHASE` | `PURCHASE` | `Order Completed` | ✅ full |
+| `EA - Snap Pixel - LOGIN` | `LOGIN` | `auth::logged.in` (success = true) | ✅ **Snap-only** |
+| *(conditional)* `EA - Snap Pixel - ADD_CART - Bought Together` | `ADD_CART` | `salla-bought-together::product.added` | only if the bought-together check fails |
+
+**Snap's template loads the pixel itself** (injects `scevent.min.js`, calls `snaptr('init')`) — unlike TikTok, no base Custom HTML tag. The PAGE_VIEW tag does the init.
 
 Defaults for the sample store
-- `content_ids` / `contents[].id` = Salla's numeric **product ID** (`0.id` on product events, `product_id` on orders). Flag that it must match the Meta catalog's retailer IDs.
-- Purchase **value = `0.prices.total`** — the amount the customer paid, incl. shipping (203 in the sample, not the 196 in `0.total`).
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
-- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
-- Purchase `eventId` = `0.order_id` — stable across thank-you page reloads and identical to the order ID every other platform gets.
-- AddToWishlist is sent **without** product data. Never borrow `0.id` from the data model for it (fact #14).
+- `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
+- Purchase value = `0.prices.total` (amount paid incl. shipping). `transaction_id` and `client_dedup_id` = `0.order_id`.
+- ADD_TO_WISHLIST is sent **without** product data — never borrowed from `0.id` (fact #14).
+- **Never set `gateway_url`.** See Gotcha #2.
 
 ---
 
 ## EVENT COVERAGE — why exactly these
 
-Checked against Meta's official standard events reference. For each standard event: *does Salla's dataLayer carry a real user action for it?*
+Event list taken from the Snap Pixel GTM template's own `event_type` options (the authoritative list of what GTM can send) and Snap's standard-event documentation.
 
-| Meta standard event | Salla source | Verdict |
+| Snap standard event | Salla source | Verdict |
 |---|---|---|
-| PageView | All Pages | ✅ Build |
-| ViewContent | `Product Viewed` | ✅ Build — id, name, category, price, currency |
-| Search | `Products Searched` | ✅ Build — `search_string` = `query`. Salla doesn't push the result product IDs, so Advantage+ catalog ads can't use Search |
-| AddToWishlist | `Product Added to Wishlist` | ⚠️ Build — the push is only `{status: 201, success: true}`; all Meta properties are optional for this event, so it is valid without them |
-| AddToCart | `Product Added` | ✅ Build — no currency in the push (fallback handles it), quantity is a string |
-| InitiateCheckout | `checkout::started` | ⚠️ Build — value/currency only |
-| AddPaymentInfo | `payments::apple-pay.start-transaction` | ❌ Not built — Salla only pushes it for Apple Pay's "Pay now"; card and mada payments send nothing, so the event would count a fraction of payments and mislead optimisation |
-| Purchase | `Order Completed` | ✅ Build |
-| CompleteRegistration | — | ❌ `auth::logged.in` is a **login**; Salla's OTP flow doesn't distinguish new signups |
-| Lead | — | ❌ No lead-capture event |
-| Contact | not in dataLayer | ➖ Optional extra: Just Links trigger on `wa.me` clicks. Not built by default — mention it |
-| CustomizeProduct, Donate, FindLocation, Schedule, StartTrial, SubmitApplication, Subscribe | — | ❌ Not applicable to a Salla store |
+| PAGE_VIEW | All Pages | ✅ Build |
+| LIST_VIEW | `impressions` (`ecommerce.impressions`) | ✅ Build — product IDs on category/list pages |
+| VIEW_CONTENT | `Product Viewed` | ✅ Build |
+| SEARCH | `Products Searched` | ✅ Build — `search_string` = `query` |
+| ADD_TO_WISHLIST | `Product Added to Wishlist` | ⚠️ Build — no product data in Salla's push |
+| ADD_CART | `Product Added` | ✅ Build |
+| START_CHECKOUT | `checkout::started` | ⚠️ Build — value/currency only |
+| ADD_BILLING | `payments::apple-pay.start-transaction` | ❌ Not built — Salla only pushes it for Apple Pay's "Pay now"; card and mada payments send nothing, so the event would count a fraction of payments and mislead optimisation |
+| PURCHASE | `Order Completed` | ✅ Build |
+| LOGIN | `auth::logged.in` | ✅ Build — filtered to `success: true` |
+| SIGN_UP | — | ❌ Salla's OTP flow can't distinguish a signup from a login |
+| SAVE, SHARE, RATE, INVITE, RESERVE, SUBSCRIBE, START_TRIAL | — | ❌ No matching user action in Salla |
+| APP_INSTALL, APP_OPEN, LEVEL_COMPLETE, COMPLETE_TUTORIAL, ACHIEVEMENT_UNLOCKED, SPENT_CREDITS, AD_CLICK, AD_VIEW | — | ❌ App/game events, not web |
+| CUSTOM_EVENT_1–5 | — | ➖ Available later (e.g. WhatsApp click) — not built by default |
 
-Salla events with **no** Meta standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked` (click on a search result), `search::open` (search box opened), `impressions`.
+Salla events with **no** Snap standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked`, `search::open`.
+
+**About `impressions`:** no raw push sample exists — confirm the `ecommerce.impressions[]` shape in GTM Preview on a category page before trusting LIST_VIEW. It fires on every list page, so expect high volume.
 
 ---
 
@@ -285,7 +185,7 @@ dataLayer.push({ event: "payments::apple-pay.start-transaction",
 dataLayer.push({ event: "auth::logged.in", status: 200, success: true });
 
 // purchase — Salla's legacy UA-style push. Fires FIRST on the thank-you page.
-// The ONLY push that carries the customer object.
+// Carries the full customer object. Fact 7 lists the other identity sources.
 dataLayer.push({ event: "purchase",
   ecommerce: { currencyCode: "SAR",
     purchase: { actionField: { id: 200000001, total: 203, revenue: 203 }, products: [ /* ... */ ] } },
@@ -316,10 +216,10 @@ dataLayer.push({
 4. `checkout::started` carries **no product IDs or items**.
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
 6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
-7. The `customer` object arrives only in the `purchase` push, which fires *before* `Order Completed` on the same page, so its fields are still in the data model when Order Completed fires. On product/cart/search pages the customer fields are normally **undefined** — expected.
+7. **Customer identity has four sources, and the dataLayer is the weakest.** (a) The first push on every page carries `customer`; for a guest it is `{isGuest: true}`. The full `customer` object (plain email and phone, hashed names) arrives in the `purchase` push, before `Order Completed`. (b) `twilight::init` carries `user` (`id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `country_code`, `gender`, `birthday`). On one live store in December 2026 it reported `type: "guest"` with empty fields while (c) `salla.config.get('user')` and `localStorage.user` held the last signed-in customer: `type: "user"`, numeric `id`, `email`, `mobile` with `+` and country code, separate `first_name` and `last_name`. (d) The Stape Salla app exposes the same customer as `window.stapeGtm.customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName`, and as `user_data` on its own dataLayer events when those are switched on. Verify all four per store. Build one shared identity variable over them as described in `server-side-core/foundation.md`; never read identity from a single path.
 8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
 9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
-10. Salla has **no `external_id`** for customers.
+10. **`external_id` is the signed-in Salla customer ID**: `user.id` when `user.type` is `user`, also `localStorage.user.id`, `window.stapeGtm.customerId` and Stape `user_data.customer_id`. A guest `user.id` is a 40-character session token. Never send it as `external_id`.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
 13. **Search:** `Products Searched` is the search (`query` = term, `total` = result count). `search::open` only opens the box; `salla-search::product.clicked` is a click on a result. Salla's search is a live search box — `Products Searched` may fire more than once per visit as the shopper refines the term. Check the firing frequency in Preview (Step 2).
@@ -516,9 +416,9 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 1. **Never publish. Never create a container version.** Build, verify, report, stop.
 2. **Never create a trigger or variable that already exists.** List first, reuse.
 3. **Never rename a pre-existing tag, trigger or variable.**
-4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; platform variables `EA - Meta Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - Meta Pixel` and `EA - Core`.
-5. **Pixel ID lives only in the constant `EA - Meta Pixel - pixel_id`.**
-6. **Set `parentFolderId` at creation time** on every tag, variable and trigger. Meta-specific → `EA - Meta Pixel`; Salla foundation → `EA - Core`.
+4. **Naming:** tags `EA - Snap Pixel - <SNAP_EVENT_TYPE>` (Snap's own constants); platform variables `EA - Snap Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - Snap Pixel` and `EA - Core`.
+5. **Pixel ID lives only in the constant `EA - Snap Pixel - pixel_id`.**
+6. **Set `parentFolderId` at creation time** on every entity. Snap items → `EA - Snap Pixel`; Salla foundation → `EA - Core`.
 7. Every entity gets a `notes` value.
 8. Respect fact #12 (privacy). No exceptions.
 
@@ -529,60 +429,51 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 ### Step 1 — Locate the container
 `gtm_account list` → `gtm_container list` → `gtm_workspace list`. People give approximate names ("acme website under agency new" → account `Agency - new`, container `Acme - website`): one clear match → state it and continue; none or several → ask. Confirm the container's `publicId` (`GTM-XXXX`).
 
-Create a dedicated workspace `EA - Meta Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
+Create a dedicated workspace `EA - Snap Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
 
 ### Step 2 — Live-site checks
 In the browser tool, on the live store (skip this step if no browser tool is available, and list every unchecked item in the report):
-1. **dataLayer name.** Read the GTM script `src`: `gtm.js?id=GTM-XXXX&l=<name>`. If `l=` is present, GTM listens to `window[<name>]`. Confirm Salla's `Product Viewed` lands in that same array. Different array → **stop and tell the user** — no trigger would fire.
-2. **Native Salla pixel.** Read `store.facebook_pixel_id` (thank-you page sample, or ask the user). **Not null → stop and warn the user**: Salla's own Meta integration is on and GTM tags would double-count.
-3. **Theme-injected pixel.** Does `fbq` exist before GTM fires?
-4. **Search frequency.** Type a two-word search slowly and count `Products Searched` pushes. If it fires on every keystroke, report it — it inflates Search counts.
+1. **dataLayer name** — read `gtm.js?id=…&l=<name>`; confirm `Product Viewed` lands in that array. Mismatch → stop.
+2. **Native Salla Snap pixel** — read `store.snapchat_pixel_id` (thank-you page sample, or ask the user). **Not null → stop and warn the user**: Salla is already tracking Snap. Also check for an `sc-static.net` / `tr.snapchat.com` script not loaded by GTM.
+3. **Search frequency** — type a two-word search slowly and count `Products Searched` pushes. Per-keystroke firing → report it.
+4. **`impressions` shape** — on a category page, read one `impressions` push and confirm `ecommerce.impressions[].id` exists. If the shape differs, adapt `EA - Snap Pixel - list_item_ids` and say so.
 5. **Bought-together check** (see the foundation section).
 
 ### Step 3 — Template tag type
-`gtm_template list` (≈100k+ chars, lands in a file — **parse with a script, never read into context**). Find **Meta Pixel** (owner `facebook`), read `___INFO___` → `"id"`. Currently **`cvt_5RM3Q`**. Never guess `cvt_<containerId>_<templateId>`. Not installed → stop and tell the user.
+`gtm_template list` (huge — parse the saved file). Find **Snap Pixel** (gallery owner `Snapchat`). `___INFO___` → `"id"` — currently **`cvt_K4VXG`**. Not installed → stop and tell the user (Templates → Search Gallery → "Snap Pixel" by Snap Inc.).
 
 ### Step 4 — Audit
-`gtm_trigger list`, `gtm_variable list`, `gtm_tag list` — **paginate**: 20 per page; read `totalPages` and fetch every page.
+List triggers, variables and tags — **every page** (20 per page).
 
 ### Step 5 — Folders
-`EA - Meta Pixel`; `EA - Core` if missing.
+`EA - Snap Pixel`; `EA - Core` if missing.
 
 ### Step 6 — Salla foundation
-Create what Meta uses from the foundation and is missing: all DLVs marked *all* / *Meta*, `EA - Core - salla_success`, the constant, the non-conditional Custom JS, and the triggers `Product Viewed`, `Product Added`, `checkout::started`, `Order Completed`, `Products Searched`, `Product Added to Wishlist`. Conditional items only per the bought-together check.
+Create what Snap uses and is missing: DLVs marked *all* / *Snap*, `EA - Core - salla_success`, `EA - Core - salla_impressions`, the constant, the non-conditional Custom JS, and **all eight** non-conditional triggers (Snap is the only skill that uses `auth::logged.in` and `impressions`). Conditional items only per the bought-together check.
 
-### Step 7 — Meta variables (folder `EA - Meta Pixel`)
+### Step 7 — Snap variables (folder `EA - Snap Pixel`)
 
-`EA - Meta Pixel - pixel_id` — Constant = pixel ID.
+`EA - Snap Pixel - pixel_id` — Constant = pixel ID.
 
-`EA - Meta Pixel - product_contents`
+`EA - Snap Pixel - product_quantity` — Salla sends quantity as a string on Product Added
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
-  var id = {{EA - Core - salla_product_id}};
-  if (!id) { return undefined; }
-  return [{
-    id: String(id),
-    quantity: parse({{EA - Core - action_quantity}}, true),
-    item_price: parse({{EA - Core - salla_product_price}})
-  }];
+  return parse({{EA - Core - action_quantity}}, true);
 }
 ```
 
-`EA - Meta Pixel - order_contents`
+`EA - Snap Pixel - list_item_ids` — capped at 50
 ```js
 function() {
-  var parse = {{EA - Core - parse_number}};
-  var p = {{EA - Core - salla_order_products}};
-  if (!p || !p.length) { return undefined; }
-  var out = [];
-  for (var i = 0; i < p.length; i++) {
-    var it = p[i];
-    var id = it && (it.product_id || it.id);
-    if (!id) { continue; }
-    out.push({ id: String(id), quantity: parse(it.quantity, true), item_price: parse(it.price) });
+  var imp = {{EA - Core - salla_impressions}};
+  if (!imp || !imp.length) { return undefined; }
+  var ids = [];
+  for (var i = 0; i < imp.length && ids.length < 50; i++) {
+    var id = imp[i] && imp[i].id;
+    if (id) { ids.push(String(id)); }
   }
-  return out.length ? out : undefined;
+  return ids.length ? ids : undefined;
 }
 ```
 
@@ -590,101 +481,65 @@ function() {
 
 In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>`), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
 
-Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Base parameter block:
-
+`type` from Step 3, folder Snap. Base block on every tag:
 ```json
-{"type": "template", "key": "pixelId",           "value": "{{EA - Meta Pixel - pixel_id}}"},
-{"type": "boolean",  "key": "enhancedEcommerce", "value": "false"},
-{"type": "boolean",  "key": "useGA4Ecommerce",   "value": "false"},
-{"type": "template", "key": "eventName",         "value": "standard"},
-{"type": "template", "key": "standardEventName", "value": "<MetaEventName>"},
-{"type": "template", "key": "consent",           "value": "{{Approved Meta consent}}"},
-{"type": "boolean",  "key": "advancedMatching",  "value": "false"},
-{"type": "template", "key": "objectPropertiesFromVariable", "value": "false"},
-{"type": "list", "key": "objectPropertyList", "list": [ /* per tag */ ]},
-{"type": "boolean", "key": "optInMetaCAPI",     "value": "false"},
-{"type": "boolean", "key": "dpoLDU",            "value": "false"},
-{"type": "boolean", "key": "disableAutoConfig", "value": "false"},
-{"type": "boolean", "key": "disablePushState",  "value": "false"}
+{"type": "template", "key": "pixel_id",          "value": "{{EA - Snap Pixel - pixel_id}}"},
+{"type": "template", "key": "event_type",        "value": "<SNAP_EVENT>"},
+{"type": "boolean",  "key": "enable_console_logging", "value": "false"}
 ```
 
-Each `objectPropertyList` row:
-```json
-{"type": "map", "map": [
-  {"type": "template", "key": "name",  "value": "content_ids"},
-  {"type": "template", "key": "value", "value": "{{EA - Core - salla_product_ids}}"}]}
-```
-
-| Tag | `standardEventName` | Trigger | Object properties |
+| Tag | `event_type` | Trigger | Extra parameters |
 |---|---|---|---|
-| PageView | `PageView` | `2147479553` | *(omit `objectPropertyList`)* |
-| ViewContent | `ViewContent` | `Product Viewed` | content_type=`product`, content_ids=`{{EA - Core - salla_product_ids}}`, contents=`{{EA - Meta Pixel - product_contents}}`, content_name=`{{EA - Core - salla_product_name}}`, content_category=`{{EA - Core - salla_product_category}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_product_price}}` |
-| Search | `Search` | `Products Searched` | search_string=`{{EA - Core - salla_search_query}}` |
-| AddToWishlist | `AddToWishlist` | `Product Added to Wishlist` | *(omit `objectPropertyList` — no product data exists)* |
-| AddToCart | `AddToCart` | `Product Added` | content_type=`product`, content_ids=`{{EA - Core - salla_product_ids}}`, contents=`{{EA - Meta Pixel - product_contents}}`, content_name=`{{EA - Core - salla_product_name}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_add_to_cart_value}}` |
-| InitiateCheckout | `InitiateCheckout` | `checkout::started` | currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_checkout_value}}` |
-| Purchase | `Purchase` | `Order Completed` | content_type=`product`, content_ids=`{{EA - Core - salla_order_item_ids}}`, contents=`{{EA - Meta Pixel - order_contents}}`, num_items=`{{EA - Core - salla_order_num_items}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_order_value}}` |
+| PAGE_VIEW | `PAGE_VIEW` | `2147479553` | — |
+| LIST_VIEW | `LIST_VIEW` | `impressions` | `item_ids`=`{{EA - Snap Pixel - list_item_ids}}`, `currency`=`{{EA - Core - salla_currency}}` |
+| VIEW_CONTENT | `VIEW_CONTENT` | `Product Viewed` | `item_ids`=`{{EA - Core - salla_product_ids}}`, `item_category`=`{{EA - Core - salla_product_category}}`, `description`=`{{EA - Core - salla_product_name}}`, `price`=`{{EA - Core - salla_product_price}}`, `number_items`=`{{EA - Snap Pixel - product_quantity}}`, `currency`=`{{EA - Core - salla_currency}}` |
+| SEARCH | `SEARCH` | `Products Searched` | `search_string`=`{{EA - Core - salla_search_query}}` |
+| ADD_TO_WISHLIST | `ADD_TO_WISHLIST` | `Product Added to Wishlist` | — *(no product data exists)* |
+| ADD_CART | `ADD_CART` | `Product Added` | `item_ids`=`{{EA - Core - salla_product_ids}}`, `item_category`=`{{EA - Core - salla_product_category}}`, `description`=`{{EA - Core - salla_product_name}}`, `price`=`{{EA - Core - salla_add_to_cart_value}}`, `number_items`=`{{EA - Snap Pixel - product_quantity}}`, `currency`=`{{EA - Core - salla_currency}}` |
+| START_CHECKOUT | `START_CHECKOUT` | `checkout::started` | `price`=`{{EA - Core - salla_checkout_value}}`, `currency`=`{{EA - Core - salla_currency}}` |
+| PURCHASE | `PURCHASE` | `Order Completed` | `item_ids`=`{{EA - Core - salla_order_item_ids}}`, `price`=`{{EA - Core - salla_order_value}}`, `number_items`=`{{EA - Core - salla_order_num_items}}`, `currency`=`{{EA - Core - salla_currency}}`, `transaction_id`=`{{EA - Core - salla_order_id}}`, `client_dedup_id`=`{{EA - Core - salla_order_id}}` |
+| LOGIN | `LOGIN` | `auth::logged.in` | — |
 
-Purchase only — extra top-level parameter:
-```json
-{"type": "template", "key": "eventId", "value": "{{EA - Core - salla_order_id}}"}
-```
+`description` carries the product name because Snap has no `content_name` field.
 
-Notes to put on the partial tags:
-- Search: *"search_string only. Salla doesn't push the result product IDs, so Advantage+ catalog ads can't use this event."*
-- AddToWishlist: *"Salla's wishlist push has no product data. Deliberately NOT enriched from 0.id - on category pages that would attach the wrong product."*
-- InitiateCheckout: *"checkout::started carries no product IDs; content_ids/contents deliberately absent."*
-
-### Step 8c — CONDITIONAL: bought-together AddToCart
-Only if the bought-together check showed **no** `Product Added`. Create `EA - Meta Pixel - bt_contents` (folder Meta):
-```js
-function() {
-  var parse = {{EA - Core - parse_number}};
-  var id = {{EA - Core - salla_bt_product_id}};
-  if (!id) { return undefined; }
-  return [{ id: String(id), quantity: 1, item_price: parse({{EA - Core - salla_bt_product_price}}) }];
-}
-```
-Tag `EA - Meta Pixel - AddToCart - Bought Together`, `standardEventName` `AddToCart`, trigger `salla-bought-together::product.added`, properties: content_type=`product`, content_ids=`{{EA - Core - salla_bt_product_ids}}`, contents=`{{EA - Meta Pixel - bt_contents}}`, content_name=`{{EA - Core - salla_bt_product_name}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_bt_product_price}}`. Quantity is assumed 1 — the widget push has no added-quantity field (`0.product.quantity` is stock, not cart quantity).
+### Step 8c — CONDITIONAL: bought-together ADD_CART
+Only if the bought-together check showed **no** `Product Added`. Tag `EA - Snap Pixel - ADD_CART - Bought Together`: `event_type` `ADD_CART`, trigger `salla-bought-together::product.added`, `item_ids`=`{{EA - Core - salla_bt_product_ids}}`, `item_category`=`{{EA - Core - salla_bt_product_category}}`, `description`=`{{EA - Core - salla_bt_product_name}}`, `price`=`{{EA - Core - salla_bt_product_price}}`, `number_items`=`1`, `currency`=`{{EA - Core - salla_currency}}`. Quantity is 1 because the widget push carries no added-quantity field.
 
 ### Step 9 — Verify
-`gtm_folder action=entities` on both folders. Confirm 7 tags (8 with the conditional) and every variable/trigger is foldered. Check **every `{{...}}` string in every tag matches a variable that exists** (GTM resolves by name and fails silently). Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
+`gtm_folder action=entities` on both folders; 9 tags (10 with the conditional); every variable/trigger foldered; every `{{...}}` matches an existing variable. Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
 
 ### Step 10 — Report and stop
-State: IDs used, template ID, created vs reused, live-site check results (dataLayer name, native pixel, search frequency, bought-together outcome), the partial events and why, the optional `Contact` (WhatsApp click) extra, and that `content_ids` must be verified against the catalog. **Do not publish.**
+IDs, template ID, created vs reused, live-site check results (dataLayer name, `store.snapchat_pixel_id`, search frequency, `impressions` shape, bought-together outcome), the partial events, and that `gateway_url` was left untouched. **Do not publish.**
 
 ---
 
 ## CRITICAL GOTCHAS
 
-1. **Stale `"0"` data (fact #2).** Values not in the current push survive from the previous one. Compute; don't trust leftovers. On the bought-together event, `0.id` is the wrong product.
-2. **One source per action.** `Order Completed` for purchase; `Product Viewed` / `Product Added` — never the legacy `detail` / `addToCart` / `removedFromCart` duplicates.
-3. **Custom-named dataLayer.** Check the `l=` parameter in Step 2. A mismatch means zero events and no error anywhere.
-4. **Native Salla pixel (fact #11).** Non-null `store.facebook_pixel_id` = double counting.
-5. **Investigate duplicate Pixel ID warnings.** The Meta template re-runs `fbq('init')` on each tag to refresh advanced matching. Confirm with `fbq.getState().pixels` — also count actual event requests.
-6. **`optInMetaCAPI` defaults to `true`** — it authorises Meta to set up a CAPI integration on the client's behalf. Always `false`.
-7. **`update` replaces the whole entity** — send the complete object plus current `fingerprint`.
-8. **GTM resolves variables by name.** Renaming doesn't update `{{...}}` references.
-9. **Rate limit:** ~5+ writes/minute returns `429 Quota exceeded`. Transient — wait and retry.
-10. **Browser verification:** tracking requests are often POST/`fetch`; Resource Timing doesn't show their bodies. Inspect Network payloads and the Pixel Helper.
+1. **Stale `"0"` data** — compute values from fields in the current push (fact #2). ADD_CART uses `unit price × action quantity`, not `0.value`; the bought-together event uses `0.product.*`, never `0.id`.
+2. **Never set `gateway_url`.** It's labelled "CAPI Gateway Script URL" and has `defaultValue: "https://sc-static.net/scevent.min.js"` built in. Setting it pins the URL against template updates and falsely implies a Conversions API Gateway exists. GTM's UI repopulates the default when cleared, so it *looks* set when nothing is stored — cosmetic.
+3. **`uuid_c1` / `_scid` is not a pixel parameter.** Snap lists it under the Conversions API (server-side). The browser pixel writes `_scid` itself; the template has no `uuid_c1` field.
+4. **One source per action** — `Order Completed` for purchase; never the legacy `addToCart` / `removedFromCart` / `detail` duplicates.
+5. **Custom-named dataLayer** — check `l=` in Step 2.
+6. **`update` replaces the whole entity** — send complete object + current `fingerprint`.
+7. **Rate limit** — `429` is transient.
+8. **Template list / workspace status overflow the token limit** — parse the saved file.
 
 ---
 
 ## POST-PUBLISH CHECKLIST (for the person who publishes)
 
-- GTM Preview: each event fires once; `content_ids` is a real array on product pages and the thank-you page.
-- Add a product with quantity 3: AddToCart value = 3 × price.
-- Search a word: one Search event with the right `search_string` (Arabic text intact).
-- Heart a product on a category page: AddToWishlist fires with **no** product attached.
-- Meta Pixel Helper: no warnings beyond the expected duplicate-init notice.
-- Events Manager → Test Events: Purchase value = amount paid incl. shipping; currency SAR.
-- Reload the thank-you page: verify the source suppresses repeat sends. Check Pixel/CAPI dedup separately.
-- Events Manager → Purchase → if authorized, check matching diagnostics separately from event receipt.
-- Commerce Manager → Catalog: one `content_ids` value resolves to a product.
-- Salla dashboard → Integrations: Meta Pixel field empty.
+- GTM Preview: each event fires once; `item_ids` is a real array on product, list and thank-you pages.
+- Add quantity 3: ADD_CART `price` = 3 × unit price, `number_items` = 3.
+- Search a word: SEARCH carries `search_string`, Arabic text intact.
+- Heart a product on a category page: ADD_TO_WISHLIST fires with no product attached.
+- Snap Pixel Helper: no errors; PURCHASE carries `transaction_id`.
+- Snapchat Events Manager → Test Events: LIST_VIEW, SEARCH and LOGIN arrive.
+- Salla dashboard: Snap integration field empty.
 
 ---
 
 ## Sources
-- Meta Pixel standard events reference — https://developers.facebook.com/docs/meta-pixel/reference
-- Meta Business Help: standard events specifications — https://www.facebook.com/business/help/402791146561655
+- Snap Pixel GTM template (event_type option list) — https://github.com/Snapchat/snapchat-google-tag-manager
+- Snap Business Help — Pixel Helper glossary (standard events) — https://businesshelp.snapchat.com/s/article/pixel-helper-glossary?language=en_US
+- Snap Business Help — Directly implement the pixel — https://businesshelp.snapchat.com/s/article/pixel-direct-implementation?language=en_US
+- Snap Marketing API — Conversion parameters (`uuid_c1` is server-side) — https://marketingapi.snapchat.com/docs/conversion.html#conversion-parameters

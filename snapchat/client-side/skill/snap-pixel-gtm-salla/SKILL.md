@@ -46,7 +46,7 @@ Plus, only if the store needs it: `EA - Snap Pixel - ADD_CART - Bought Together`
 Defaults for the sample store
 - **Snap's template loads the pixel itself** (`snaptr('init')`); no base Custom HTML tag.
 - `item_ids` is a real **array** of Salla product IDs, never a comma-joined string.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - Purchase value = `0.prices.total`, the amount paid including shipping.
 - ADD_TO_WISHLIST carries no product data. Never fill it from `0.id`.
 - **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. ADD_BILLING built on it would count a fraction of payments, so it is deliberately not built.
@@ -71,7 +71,7 @@ Follow `reference.md` → **PROCEDURE**, Steps 1–10, in order:
 4. **Naming:** tags `EA - Snap Pixel - <SNAP_EVENT_TYPE>` (Snap's own constants); Snap variables `EA - Snap Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
 5. **The Pixel ID lives only in `EA - Snap Pixel - pixel_id`.**
 6. Every entity gets a folder and a `notes` value at creation time.
-7. Never read `payments::apple-pay.authorized.init` or send `customer.name`.
+7. Never read `payments::apple-pay.authorized.init` or send `customer.name`. First and last name come from the separate `first_name` and `last_name` fields, never from splitting the full name.
 
 ## Common mistakes
 

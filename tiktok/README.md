@@ -1,5 +1,12 @@
 # TikTok Pixel via GTM — Salla
 
+| Route | Folder | What it builds |
+|---|---|---|
+| Client-side (web GTM) | [`client-side/`](client-side/) | TikTok Pixel in the browser |
+| Server-side (server GTM on Stape) | [`server-side/`](server-side/) | TikTok Events API, sharing one event ID and the same customer data with the browser tags |
+
+Build client-side first, then server-side. The rest of this page describes the client-side build.
+
 A workflow that lets an LLM agent install the TikTok Pixel and its conversion events on **any Salla store** through Google Tag Manager.
 
 Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
@@ -18,8 +25,8 @@ Verify this sample workflow against the current store. The agent finds the conta
 
 | Path | Use it when |
 |---|---|
-| [`tiktok-pixel-gtm-salla-prompt.md`](tiktok-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
-| [`skill/tiktok-pixel-gtm-salla/`](skill/tiktok-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the shared foundation and every GTM payload. |
+| [`tiktok-pixel-gtm-salla-prompt.md`](client-side/tiktok-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
+| [`skill/tiktok-pixel-gtm-salla/`](client-side/skill/tiktok-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the shared foundation and every GTM payload. |
 
 Both contain the same workflow. The prompt is the two skill files joined together.
 
@@ -39,7 +46,7 @@ Both contain the same workflow. The prompt is the two skill files joined togethe
 ## Install the skill (Claude Code)
 
 ```bash
-cp -r skill/tiktok-pixel-gtm-salla ~/.claude/skills/
+cp -r client-side/skill/tiktok-pixel-gtm-salla ~/.claude/skills/
 ```
 
 Then ask Claude Code to set up the TikTok Pixel for a Salla store.
@@ -66,4 +73,4 @@ Then ask Claude Code to set up the TikTok Pixel for a Salla store.
 
 ## Before release
 
-Check the [payload types, matching data and consent rules](skill/tiktok-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.
+Check the [payload types, matching data and consent rules](client-side/skill/tiktok-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.

@@ -1,4 +1,102 @@
-# REFERENCE — TikTok Pixel via GTM on Salla
+# Meta (Facebook) Pixel via GTM — Salla Stores — Reusable Prompt
+
+Paste everything below the line into any LLM agent that has a **GTM MCP server** connected (a browser tool is optional but enables the live-store checks).
+Fill in the INPUTS in Step 0. Verify the actual store before building.
+(Claude Code users: install the skill in `skill/meta-pixel-gtm-salla/` instead — same workflow.)
+
+---
+
+You are setting up the Meta (Facebook) Pixel on a Salla store through Google Tag Manager. Follow the workflow below step by step, in order. "The reference" means the REFERENCE section at the end of this prompt.
+
+
+## WORKFLOW
+
+## Before building or auditing
+
+For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
+
+Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+
+## Overview
+
+Verify this sample workflow against the current store: seven Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
+
+The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in the REFERENCE section at the end of this prompt. Read it before Step 1.
+
+## Step 0 — Inputs gate
+
+```
+GTM account ............ <name or ID>
+GTM container .......... <name or GTM-XXXXXXX>
+Meta Pixel ID .......... <15–16 digits, from Events Manager>
+```
+
+If any is missing: ask for it and **stop**. No GTM reads, no browsing.
+
+## What gets built
+
+| Tag | Meta event | Salla dataLayer event | Data |
+|---|---|---|---|
+| `EA - Meta Pixel - PageView` | PageView | All Pages (`2147479553`) | — |
+| `EA - Meta Pixel - ViewContent` | ViewContent | `Product Viewed` | full |
+| `EA - Meta Pixel - Search` | Search | `Products Searched` | search term only |
+| `EA - Meta Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | event only — Salla sends no product |
+| `EA - Meta Pixel - AddToCart` | AddToCart | `Product Added` | full |
+| `EA - Meta Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | value + currency only |
+| `EA - Meta Pixel - Purchase` | Purchase | `Order Completed` | full, `eventId` = order ID |
+
+Plus, only if the store needs it: `EA - Meta Pixel - AddToCart - Bought Together` (reference: bought-together check).
+
+Defaults for the sample store
+- `content_ids` / `contents[].id` = Salla's numeric product ID (`0.id`, `product_id` on orders). Flag that it must match the catalog's retailer IDs.
+- Purchase value = `0.prices.total`, the amount paid including shipping. Never `0.total` (products only).
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
+- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
+- AddToWishlist carries no product data. Never fill it from `0.id`.
+- **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
+
+## Workflow
+
+Follow the REFERENCE → **PROCEDURE**, Steps 1–10, in order:
+
+1. Locate the container and create the workspace `EA - Meta Pixel` (Step 1).
+2. Live-site checks when a browser tool exists: dataLayer name, native Salla Meta integration (`store.facebook_pixel_id`), theme-injected `fbq`, search frequency, bought-together check (Step 2). A native integration or existing `fbq` means double counting — stop and warn.
+3. Read the Meta Pixel template's real tag type from `___INFO___` (Step 3).
+4. Audit triggers, variables and tags — every page (Step 4).
+5. Folders → `EA - Core` foundation (create only what is missing) → Meta variables → tags (Steps 5–8).
+6. Verify, compile with `quickPreview`, report, stop (Steps 9–10).
+
+## Hard rules
+
+1. **Never publish and never create a container version.** Build, verify, report, stop.
+2. **Reuse before creating.** A Custom Event trigger for the same Salla event, or a Data Layer Variable on the same path, is reused whatever it is called (older builds use `ES - salla_*`).
+3. **Never rename, edit or delete anything that already existed.** GTM resolves variables by name; a rename silently breaks every `{{...}}`.
+4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; Meta variables `EA - Meta Pixel - <snake_case>`; shared variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <Salla event>`.
+5. **The Pixel ID lives only in `EA - Meta Pixel - pixel_id`.**
+6. Every entity gets a folder and a `notes` value at creation time.
+7. Never read `payments::apple-pay.authorized.init` or send `customer.name`. First and last name come from the separate `first_name` and `last_name` fields, never from splitting the full name.
+
+## Common mistakes
+
+| Mistake | What actually happens |
+|---|---|
+| Tag `type` guessed as `cvt_<containerId>_<templateId>` | `400 Unknown entity type`. The type is the template's own ID from `___INFO___` (currently `cvt_5RM3Q`). |
+| Purchase also on `purchase` or `mobile::order.placed` | Every order counted two or more times. `Order Completed` is the only source. |
+| AddToCart value from `0.value` | It is left over from `Product Viewed`. Use `EA - Core - salla_add_to_cart_value` (unit price × action quantity). |
+| AddToCart currency from the push | `Product Added` has none. `EA - Core - salla_currency` falls back to the store currency. |
+| Leaving `optInMetaCAPI` at its default | It defaults to `true` and authorises Meta to set up a Conversions API integration for the client. |
+| Sending `customer.email_hashed` to `em` | Send the plain value; `fbq` normalises and hashes it. |
+| `update` with a partial object | `update` replaces the entity; omitted fields are deleted. Send the full object plus the current `fingerprint`. |
+| Reading `gtm_template list` or `quickPreview` into context | Both are 100k+ characters. Save and search the file. |
+| Treating `429 Quota exceeded` as a bad payload | Per-minute API limit. Wait and retry. |
+
+## Report
+
+Container, workspace and folder IDs · template ID used · created versus reused · live-site check results (or which checks could not run) · the partial events and why · the optional WhatsApp `Contact` extra · that `content_ids` must be checked against the catalog · "nothing is published". Then stop.
+
+---
+
+# REFERENCE — Meta Pixel via GTM on Salla
 
 ## Quantity per successful action
 
@@ -8,6 +106,15 @@ This section governs every add example below. Create `EA - Core - action_quantit
 2. Alternatively compare two confirmed full snapshots for the same cart, keyed by line ID including options. Calculate `after - before`. Positive means add, negative means remove its absolute value, zero means skip. Keep one owner for each mutation. Suppress mirror events from other pushes. Do not treat an initial snapshot, reload, reset after checkout, missing lines in a partial payload or a failed request as a mutation.
 3. On add, return the confirmed **increment** as a positive integer. Only use raw quantity directly when the repeated-add test proves it represents the increment. For product views retain the verified view quantity. If the change cannot be determined, return undefined and block the add tags. Never default an ambiguous add to one.
 4. Use the same units for item quantities, counts and monetary value across transports. At 10 per unit, two separate adds of one send 10 and 10 with distinct action IDs. A single add of two sends 20 once. The full cart is worth 20 in both cases. Follow each destination's currency and unit rules.
+
+## Matching, timing and checkout delivery
+
+- Treat `ph` as a string of digits including country calling code. In a verified Saudi mobile context, 05XXXXXXXX, +9665XXXXXXXX and 009665XXXXXXXX should resolve to 9665XXXXXXXX. Normalize Arabic numerals and remove formatting. Reject invalid or ambiguous numbers. Keep Google's E.164 form separate. Normalize before SHA-256 exactly once, accounting for template auto-hashing. An empty input or the hash of empty text must be omitted.
+- Send integer Unix seconds in `event_time` from the original action through the Data Tag to the CAPI Server Event Data list. Verify the outgoing JSON field separately from a client's internal timestamp. Preserve it on retries. Use the real business event time for delayed webhooks.
+- Confirm browser and server event_name and event_id. A successful tag or a matching order_id in a truncated body does not prove Pixel delivery or deduplication. Preserve Network through checkout and look for the actual InitiateCheckout request. Check content_ids as an array of strings and item prices, quantities, num_items and value as numbers before serialization.
+- If the customer loads after the order, hold the eligible purchase for a verified ready event with a bounded fallback. Apply consent and age rules before mapping. Test both orderings and duplicate receipt pushes.
+
+[Meta user data](https://github.com/facebook/facebook-ruby-business-sdk/blob/main/lib/facebook_ads/ad_objects/server_side/user_data.rb) · [Conversions API parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/)
 
 ## Payload and privacy checks
 
@@ -27,16 +134,17 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 
 | Field | Expected at runtime |
 |---|---|
-| value, currency | Number in major units for the whole event, supported uppercase currency string. Two units at 19.5 give 39 SAR. |
-| contents | Array such as `[{"content_id":"0012","content_type":"product","price":19.5,"quantity":2}]`. Unit price is numeric and quantity is an integer. |
-| content_ids | For shopping ads verify the top-level plural key, preferably an array of catalog strings. Check the installed template output separately from nested content_id. Map missing required fields or mark shopping coverage incomplete. |
-| content_type, order_id, search_string | product for SKU or product_group for group ID, opaque order string and sanitized search text respectively. |
+| Purchase value and currency | Required number in major units and uppercase string. For this paid-total policy, 196 plus 7 shipping gives 203 SAR. |
+| content_ids | Real array, even for one ID, e.g. `["0012"]`. Pixel accepts integer or string elements. Prefer exact catalog strings. |
+| contents | Array of objects, e.g. `[{"id":"0012","quantity":2,"item_price":19.5}]`. Include ID and quantity. Use unit price. Check agreement with content_ids when both are used. |
+| content_type, num_items | String product or product_group matching the feed, integer unit sum. Check the Pixel reference for catalog requirements per event. |
+| search_string, content_name, content_category | Optional sanitized strings. Do not invent IDs for checkout or wishlist. |
 
-For authorized Purchase only, a verified auto-hashing template can accept hash mode non-hashed, email from customer.email and phone from customer.phone_with_plus. Check the actual outbound hashes. For direct Events API normalize email by trimming and lowercasing and phone to international E.164 including + before hashing once. Hash an authorized stable external_id per TikTok's matching rules. Keep permitted ttclid, ttp, IP and user agent unhashed in their designated fields. Review Automatic Advanced Matching independently.
+Pixel matching is optional. Only for authorized Purchase, enable advancedMatching and map em and ph using the verified browser template's auto-hashing inputs. Use trimmed lowercase email and country-code phone digits. The consent placeholder requires an actual CMP mapping of the expected type. Check automatic matching separately.
 
-Use the same pixel, event name and string event_id on browser and server. Do not send both Purchase and CompletePayment. Verify the actual emitted name, especially for legacy templates. Check Test Events and Diagnostics for overlap and catalog matches.
+For website CAPI send event_name, integer Unix event_time in seconds, action_source website, a sanitized event_source_url, user_data with the actual client_user_agent and permitted match keys, and custom_data for commerce. Hash normalized em and ph once on the server if needed. Keep genuine fbp, fbc, client_ip_address and client_user_agent unhashed. Never manufacture click IDs. Pixel fourth-argument eventID (template eventId) must equal server event_id for the same event name and dataset. Meta checks the pair within 48 hours. Test deduplication in Events Manager. A browser refresh alone does not prove deduplication.
 
-[Parameters](https://ads.tiktok.com/resources/help/article/about-parameters?lang=en) · [Matching](https://ads.tiktok.com/resources/help/article/how-to-set-up-matching-events-with-events-api?lang=en) · [Deduplication](https://ads.tiktok.com/resources/help/article/event-deduplication?lang=en)
+[Pixel events](https://developers.facebook.com/documentation/meta-pixel/reference) · [CAPI fields](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/v25.0) · [Custom data](https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/custom-data) · [Deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
 
 Enable the built-in Event variable for currency selection. Map consent placeholders to existing verified variables or keep the tag blocked. For multi-currency stores replace the fixed fallback with a current, verified currency source.
 
@@ -68,53 +176,49 @@ Salla dataLayer shapes were captured from live Salla stores in 2026; every ID an
 
 ## WHAT YOU ARE BUILDING (fixed spec)
 
-**1 base tag + 6 event tags** (+1 conditional, Step 8c). Event tags use the installed TikTok gallery template (`tiktok/gtm-template-pixel`).
+**7 tags** on the installed facebook "Meta Pixel" gallery template (+1 conditional, see Step 8c):
 
-| Tag name | TikTok event | Fires on (Salla dataLayer event) | Data coverage |
+| Tag name | Meta event | Fires on (Salla dataLayer event) | Data coverage |
 |---|---|---|---|
-| `EA - TikTok Pixel - Base Code` | *(loads `ttq`, fires Pageview)* | All Pages (`2147479553`), **priority 100** | ✅ |
-| `EA - TikTok Pixel - ViewContent` | ViewContent | `Product Viewed` | ✅ full |
-| `EA - TikTok Pixel - Search` | Search | `Products Searched` | ✅ search term |
-| `EA - TikTok Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | ⚠️ event only — no product data |
-| `EA - TikTok Pixel - AddToCart` | AddToCart | `Product Added` | ✅ full |
-| `EA - TikTok Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | ⚠️ value + currency only |
-| `EA - TikTok Pixel - Purchase` | **Purchase** (or CompletePayment — see below) | `Order Completed` | ✅ full |
-| *(conditional)* `EA - TikTok Pixel - AddToCart - Bought Together` | AddToCart | `salla-bought-together::product.added` | only if the bought-together check fails |
-
-> ⚠️ **TikTok's template does NOT load the pixel.** Its `validate()` fails with `"ttq not found"` unless `ttq` already exists. The Custom HTML base tag is mandatory.
+| `EA - Meta Pixel - PageView` | PageView | All Pages (built-in `2147479553`) | ✅ |
+| `EA - Meta Pixel - ViewContent` | ViewContent | `Product Viewed` | ✅ full |
+| `EA - Meta Pixel - Search` | Search | `Products Searched` | ✅ search term (no result IDs) |
+| `EA - Meta Pixel - AddToWishlist` | AddToWishlist | `Product Added to Wishlist` (success = true) | ⚠️ event only — **Salla sends no product data** |
+| `EA - Meta Pixel - AddToCart` | AddToCart | `Product Added` | ✅ full |
+| `EA - Meta Pixel - InitiateCheckout` | InitiateCheckout | `checkout::started` | ⚠️ value + currency only — no product IDs in this push |
+| `EA - Meta Pixel - Purchase` | Purchase | `Order Completed` | ✅ full |
+| *(conditional)* `EA - Meta Pixel - AddToCart - Bought Together` | AddToCart | `salla-bought-together::product.added` | only if the bought-together check fails |
 
 Defaults for the sample store
-- **Purchase event name.** TikTok renamed `CompletePayment` → **`Purchase`** for web on 1 May 2025; legacy `CompletePayment` is auto-converted and supported indefinitely. Read the installed template's event dropdown (Step 3): use `Purchase` if offered, otherwise `CompletePayment`. Never type a value the dropdown doesn't contain.
-- **Search term is sent twice:** in the template's `query` field (what the template natively forwards) **and** as an Additional Property `search_string` (the name TikTok's current docs use). Same value, so either naming is covered.
-- Matching is optional and limited to authorized, order-linked Purchase data. Follow the reference checks.
-- **Manual contents**: `enhance_ecomm: false`. `single_multi_product: "multiple"` on ViewContent / AddToCart / Purchase; `"empty"` on Search / AddToWishlist / InitiateCheckout.
-- Purchase value = `0.prices.total` (amount paid incl. shipping). `order_id` and `event_id` = `0.order_id`.
-- AddToWishlist is sent **without** product data — never borrowed from `0.id` (fact #14).
+- `content_ids` / `contents[].id` = Salla's numeric **product ID** (`0.id` on product events, `product_id` on orders). Flag that it must match the Meta catalog's retailer IDs.
+- Purchase **value = `0.prices.total`** — the amount the customer paid, incl. shipping (203 in the sample, not the 196 in `0.total`).
+- Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
+- Keep `optInMetaCAPI` false and bind consent to the approved store policy.
+- Purchase `eventId` = `0.order_id` — stable across thank-you page reloads and identical to the order ID every other platform gets.
+- AddToWishlist is sent **without** product data. Never borrow `0.id` from the data model for it (fact #14).
 
 ---
 
 ## EVENT COVERAGE — why exactly these
 
-Checked against TikTok's standard events & parameters article and its May-2025 updated standard events.
+Checked against Meta's official standard events reference. For each standard event: *does Salla's dataLayer carry a real user action for it?*
 
-| TikTok standard event | Salla source | Verdict |
+| Meta standard event | Salla source | Verdict |
 |---|---|---|
-| Pageview | base code `ttq.page()` | ✅ Build |
-| ViewContent | `Product Viewed` | ✅ Build |
-| Search | `Products Searched` | ✅ Build — `query` + `search_string` |
-| AddToWishlist | `Product Added to Wishlist` | ⚠️ Build — no product data in Salla's push |
-| AddToCart | `Product Added` | ✅ Build |
+| PageView | All Pages | ✅ Build |
+| ViewContent | `Product Viewed` | ✅ Build — id, name, category, price, currency |
+| Search | `Products Searched` | ✅ Build — `search_string` = `query`. Salla doesn't push the result product IDs, so Advantage+ catalog ads can't use Search |
+| AddToWishlist | `Product Added to Wishlist` | ⚠️ Build — the push is only `{status: 201, success: true}`; all Meta properties are optional for this event, so it is valid without them |
+| AddToCart | `Product Added` | ✅ Build — no currency in the push (fallback handles it), quantity is a string |
 | InitiateCheckout | `checkout::started` | ⚠️ Build — value/currency only |
 | AddPaymentInfo | `payments::apple-pay.start-transaction` | ❌ Not built — Salla only pushes it for Apple Pay's "Pay now"; card and mada payments send nothing, so the event would count a fraction of payments and mislead optimisation |
-| Purchase (formerly CompletePayment) | `Order Completed` | ✅ Build |
-| CompleteRegistration | — | ❌ `auth::logged.in` is a login; signup vs login can't be told apart |
-| Lead / SubmitForm | — | ❌ No lead event. `gtm.formSubmit` is generic GTM form noise |
-| Contact | not in dataLayer | ➖ Optional extra via a `wa.me` link-click trigger — not built by default |
-| PlaceAnOrder | — | ➖ Legacy, retiring 2027. Not built (a COD split on `0.payment_method` is possible later) |
-| ClickButton | — | ➖ Legacy, retiring 2027 |
-| Download, Schedule, StartTrial, Subscribe, SubmitApplication, CustomizeProduct, FindLocation, ApplicationApproval | — | ❌ Not applicable |
+| Purchase | `Order Completed` | ✅ Build |
+| CompleteRegistration | — | ❌ `auth::logged.in` is a **login**; Salla's OTP flow doesn't distinguish new signups |
+| Lead | — | ❌ No lead-capture event |
+| Contact | not in dataLayer | ➖ Optional extra: Just Links trigger on `wa.me` clicks. Not built by default — mention it |
+| CustomizeProduct, Donate, FindLocation, Schedule, StartTrial, SubmitApplication, Subscribe | — | ❌ Not applicable to a Salla store |
 
-Salla events with **no** TikTok standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked`, `search::open`, `impressions`.
+Salla events with **no** Meta standard event — do not build: `Product Removed`, `Cart Viewed`, `salla-search::product.clicked` (click on a search result), `search::open` (search box opened), `impressions`.
 
 ---
 
@@ -181,7 +285,7 @@ dataLayer.push({ event: "payments::apple-pay.start-transaction",
 dataLayer.push({ event: "auth::logged.in", status: 200, success: true });
 
 // purchase — Salla's legacy UA-style push. Fires FIRST on the thank-you page.
-// The ONLY push that carries the customer object.
+// Carries the full customer object. Fact 7 lists the other identity sources.
 dataLayer.push({ event: "purchase",
   ecommerce: { currencyCode: "SAR",
     purchase: { actionField: { id: 200000001, total: 203, revenue: 203 }, products: [ /* ... */ ] } },
@@ -212,10 +316,10 @@ dataLayer.push({
 4. `checkout::started` carries **no product IDs or items**.
 5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
 6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
-7. The `customer` object arrives only in the `purchase` push, which fires *before* `Order Completed` on the same page, so its fields are still in the data model when Order Completed fires. On product/cart/search pages the customer fields are normally **undefined** — expected.
+7. **Customer identity has four sources, and the dataLayer is the weakest.** (a) The first push on every page carries `customer`; for a guest it is `{isGuest: true}`. The full `customer` object (plain email and phone, hashed names) arrives in the `purchase` push, before `Order Completed`. (b) `twilight::init` carries `user` (`id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `country_code`, `gender`, `birthday`). On one live store in December 2026 it reported `type: "guest"` with empty fields while (c) `salla.config.get('user')` and `localStorage.user` held the last signed-in customer: `type: "user"`, numeric `id`, `email`, `mobile` with `+` and country code, separate `first_name` and `last_name`. (d) The Stape Salla app exposes the same customer as `window.stapeGtm.customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName`, and as `user_data` on its own dataLayer events when those are switched on. Verify all four per store. Build one shared identity variable over them as described in `server-side-core/foundation.md`; never read identity from a single path.
 8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
 9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
-10. Salla has **no `external_id`** for customers.
+10. **`external_id` is the signed-in Salla customer ID**: `user.id` when `user.type` is `user`, also `localStorage.user.id`, `window.stapeGtm.customerId` and Stape `user_data.customer_id`. A guest `user.id` is a 40-character session token. Never send it as `external_id`.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
 13. **Search:** `Products Searched` is the search (`query` = term, `total` = result count). `search::open` only opens the box; `salla-search::product.clicked` is a click on a result. Salla's search is a live search box — `Products Searched` may fire more than once per visit as the shopper refines the term. Check the firing frequency in Preview (Step 2).
@@ -412,9 +516,9 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 1. **Never publish. Never create a container version.** Build, verify, report, stop.
 2. **Never create a trigger or variable that already exists.** List first, reuse.
 3. **Never rename a pre-existing tag, trigger or variable.**
-4. **Naming:** tags `EA - TikTok Pixel - <TikTokEventName>`; platform variables `EA - TikTok Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - TikTok Pixel` and `EA - Core`.
-5. **Pixel ID lives only in the constant `EA - TikTok Pixel - pixel_id`** — including inside the base Custom HTML.
-6. **Set `parentFolderId` at creation time** on every entity. TikTok items → `EA - TikTok Pixel`; Salla foundation → `EA - Core`.
+4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; platform variables `EA - Meta Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - Meta Pixel` and `EA - Core`.
+5. **Pixel ID lives only in the constant `EA - Meta Pixel - pixel_id`.**
+6. **Set `parentFolderId` at creation time** on every tag, variable and trigger. Meta-specific → `EA - Meta Pixel`; Salla foundation → `EA - Core`.
 7. Every entity gets a `notes` value.
 8. Respect fact #12 (privacy). No exceptions.
 
@@ -425,52 +529,47 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 ### Step 1 — Locate the container
 `gtm_account list` → `gtm_container list` → `gtm_workspace list`. People give approximate names ("acme website under agency new" → account `Agency - new`, container `Acme - website`): one clear match → state it and continue; none or several → ask. Confirm the container's `publicId` (`GTM-XXXX`).
 
-Create a dedicated workspace `EA - TikTok Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
+Create a dedicated workspace `EA - Meta Pixel` and build there — never in the Default Workspace. If a write returns **"Workspace is already submitted"**, the client published meanwhile: re-run `gtm_workspace list` and continue in the new workspace.
 
 ### Step 2 — Live-site checks
 In the browser tool, on the live store (skip this step if no browser tool is available, and list every unchecked item in the report):
-1. **dataLayer name** — read `gtm.js?id=…&l=<name>`; confirm `Product Viewed` lands in the array GTM listens to. Mismatch → stop and tell the user.
-2. **Existing TikTok install** — does `window.ttq` exist before GTM fires, or is there an `analytics.tiktok.com` script not loaded by GTM (Salla app / theme)? Yes → stop and warn the user: double counting.
-3. **Search frequency** — type a two-word search slowly and count `Products Searched` pushes. Per-keystroke firing → report it.
-4. **Bought-together check** (see the foundation section).
+1. **dataLayer name.** Read the GTM script `src`: `gtm.js?id=GTM-XXXX&l=<name>`. If `l=` is present, GTM listens to `window[<name>]`. Confirm Salla's `Product Viewed` lands in that same array. Different array → **stop and tell the user** — no trigger would fire.
+2. **Native Salla pixel.** Read `store.facebook_pixel_id` (thank-you page sample, or ask the user). **Not null → stop and warn the user**: Salla's own Meta integration is on and GTM tags would double-count.
+3. **Theme-injected pixel.** Does `fbq` exist before GTM fires?
+4. **Search frequency.** Type a two-word search slowly and count `Products Searched` pushes. If it fires on every keystroke, report it — it inflates Search counts.
+5. **Bought-together check** (see the foundation section).
 
-### Step 3 — Template tag type and Purchase event name
-`gtm_template list` (huge — parse the saved file with a script). Find **TikTok Pixel** (owner `tiktok`, repo `gtm-template-pixel`). From `___INFO___` read `"id"` — currently **`cvt_MRQN8`**. From `___TEMPLATE_PARAMETERS___` read the `event` field's `selectItems`: **contains `Purchase` → use `Purchase`; otherwise `CompletePayment`.** Report which. Template missing → stop and tell the user.
+### Step 3 — Template tag type
+`gtm_template list` (≈100k+ chars, lands in a file — **parse with a script, never read into context**). Find **Meta Pixel** (owner `facebook`), read `___INFO___` → `"id"`. Currently **`cvt_5RM3Q`**. Never guess `cvt_<containerId>_<templateId>`. Not installed → stop and tell the user.
 
 ### Step 4 — Audit
-`gtm_trigger list`, `gtm_variable list`, `gtm_tag list` — **every page** (20 per page; read `totalPages`).
+`gtm_trigger list`, `gtm_variable list`, `gtm_tag list` — **paginate**: 20 per page; read `totalPages` and fetch every page.
 
 ### Step 5 — Folders
-`EA - TikTok Pixel`; `EA - Core` if missing.
+`EA - Meta Pixel`; `EA - Core` if missing.
 
 ### Step 6 — Salla foundation
-Create what TikTok uses and is missing: DLVs marked *all* / *TikTok*, `EA - Core - salla_success`, the constant, the non-conditional Custom JS, and the triggers `Product Viewed`, `Product Added`, `checkout::started`, `Order Completed`, `Products Searched`, `Product Added to Wishlist`. Conditional items only per the bought-together check.
+Create what Meta uses from the foundation and is missing: all DLVs marked *all* / *Meta*, `EA - Core - salla_success`, the constant, the non-conditional Custom JS, and the triggers `Product Viewed`, `Product Added`, `checkout::started`, `Order Completed`, `Products Searched`, `Product Added to Wishlist`. Conditional items only per the bought-together check.
 
-### Step 7 — TikTok variables (folder `EA - TikTok Pixel`)
+### Step 7 — Meta variables (folder `EA - Meta Pixel`)
 
-`EA - TikTok Pixel - pixel_id` — Constant = pixel ID.
+`EA - Meta Pixel - pixel_id` — Constant = pixel ID.
 
-`EA - TikTok Pixel - product_contents`
+`EA - Meta Pixel - product_contents`
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
   var id = {{EA - Core - salla_product_id}};
   if (!id) { return undefined; }
-  var c = {
-    content_id: String(id),
-    content_type: 'product',
-    price: parse({{EA - Core - salla_product_price}}),
-    quantity: parse({{EA - Core - action_quantity}}, true)
-  };
-  var n = {{EA - Core - salla_product_name}};
-  if (n) { c.content_name = n; }
-  var cat = {{EA - Core - salla_product_category}};
-  if (cat) { c.content_category = cat; }
-  return [c];
+  return [{
+    id: String(id),
+    quantity: parse({{EA - Core - action_quantity}}, true),
+    item_price: parse({{EA - Core - salla_product_price}})
+  }];
 }
 ```
 
-`EA - TikTok Pixel - order_contents`
+`EA - Meta Pixel - order_contents`
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
@@ -481,124 +580,111 @@ function() {
     var it = p[i];
     var id = it && (it.product_id || it.id);
     if (!id) { continue; }
-    var c = { content_id: String(id), content_type: 'product',
-              price: parse(it.price), quantity: parse(it.quantity, true) };
-    if (it.name) { c.content_name = it.name; }
-    if (it.category) { c.content_category = it.category; }
-    out.push(c);
+    out.push({ id: String(id), quantity: parse(it.quantity, true), item_price: parse(it.price) });
   }
   return out.length ? out : undefined;
 }
 ```
 
-Both return `undefined` rather than `[]` when empty — an empty array tells TikTok "the cart is empty".
-
 ### Step 8 — Tags
 
 In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>`), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
 
-**8a. Base tag** — `type: "html"`, `priority: {"type": "integer", "value": "100"}`, trigger `2147479553`, `supportDocumentWrite: false`, folder TikTok:
-
-```html
-<script>
-!function (w, d, t) {
-  w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{},n=document.createElement("script"),n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t,e=document.getElementsByTagName("script")[0],e.parentNode.insertBefore(n,e)};
-
-  ttq.load('{{EA - TikTok Pixel - pixel_id}}');
-  ttq.page();
-}(window, document, 'ttq');
-</script>
-```
-Tell the user to diff this against TikTok Events Manager → Install Pixel → Install Code Manually; it's the standard published snippet, not pulled from the client's account.
-
-**8b. Event tags** — `type` from Step 3, folder TikTok. Base block:
+Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Base parameter block:
 
 ```json
-{"type": "template", "key": "pixel_code",           "value": "{{EA - TikTok Pixel - pixel_id}}"},
-{"type": "template", "key": "event",                "value": "<TikTokEvent>"},
-{"type": "boolean",  "key": "enhance_ecomm",        "value": "false"},
-{"type": "template", "key": "single_multi_product", "value": "<multiple | empty>"},
-{"type": "template", "key": "value",                "value": "<per tag>"},
-{"type": "template", "key": "currency",             "value": "{{EA - Core - salla_currency}}"}
+{"type": "template", "key": "pixelId",           "value": "{{EA - Meta Pixel - pixel_id}}"},
+{"type": "boolean",  "key": "enhancedEcommerce", "value": "false"},
+{"type": "boolean",  "key": "useGA4Ecommerce",   "value": "false"},
+{"type": "template", "key": "eventName",         "value": "standard"},
+{"type": "template", "key": "standardEventName", "value": "<MetaEventName>"},
+{"type": "template", "key": "consent",           "value": "{{Approved Meta consent}}"},
+{"type": "boolean",  "key": "advancedMatching",  "value": "false"},
+{"type": "template", "key": "objectPropertiesFromVariable", "value": "false"},
+{"type": "list", "key": "objectPropertyList", "list": [ /* per tag */ ]},
+{"type": "boolean", "key": "optInMetaCAPI",     "value": "false"},
+{"type": "boolean", "key": "dpoLDU",            "value": "false"},
+{"type": "boolean", "key": "disableAutoConfig", "value": "false"},
+{"type": "boolean", "key": "disablePushState",  "value": "false"}
 ```
-On **Search** and **AddToWishlist** omit the `value` and `currency` rows — there is no monetary value to send.
 
-| Tag | `event` | Trigger | `single_multi_product` | `contents` | `value` | Extra |
-|---|---|---|---|---|---|---|
-| ViewContent | `ViewContent` | `Product Viewed` | `multiple` | `{{EA - TikTok Pixel - product_contents}}` | `{{EA - Core - salla_product_price}}` | — |
-| Search | `Search` | `Products Searched` | `empty` | *(omit)* | *(omit)* | `query` = `{{EA - Core - salla_search_query}}` + Additional Property `search_string` (below) |
-| AddToWishlist | `AddToWishlist` | `Product Added to Wishlist` | `empty` | *(omit)* | *(omit)* | — |
-| AddToCart | `AddToCart` | `Product Added` | `multiple` | `{{EA - TikTok Pixel - product_contents}}` | `{{EA - Core - salla_add_to_cart_value}}` | — |
-| InitiateCheckout | `InitiateCheckout` | `checkout::started` | `empty` | *(omit)* | `{{EA - Core - salla_checkout_value}}` | — |
-| Purchase | from Step 3 | `Order Completed` | `multiple` | `{{EA - TikTok Pixel - order_contents}}` | `{{EA - Core - salla_order_value}}` | `order_id` = `{{EA - Core - salla_order_id}}`, `event_id` = `{{EA - Core - salla_order_id}}` |
-
-Search's extra parameters:
+Each `objectPropertyList` row:
 ```json
-{"type": "template", "key": "query", "value": "{{EA - Core - salla_search_query}}"},
-{"type": "list", "key": "custom_properties", "list": [
-  {"type": "map", "map": [
-    {"type": "template", "key": "key",   "value": "search_string"},
-    {"type": "template", "key": "value", "value": "{{EA - Core - salla_search_query}}"}]}]}
+{"type": "map", "map": [
+  {"type": "template", "key": "name",  "value": "content_ids"},
+  {"type": "template", "key": "value", "value": "{{EA - Core - salla_product_ids}}"}]}
 ```
-The template forwards the `query` field as the `query` parameter, and every Additional Property row verbatim — so TikTok receives both `query` and `search_string`.
 
-`event_id` is TikTok's dedup key against a future Events API integration; guard against reloads at the source.
+| Tag | `standardEventName` | Trigger | Object properties |
+|---|---|---|---|
+| PageView | `PageView` | `2147479553` | *(omit `objectPropertyList`)* |
+| ViewContent | `ViewContent` | `Product Viewed` | content_type=`product`, content_ids=`{{EA - Core - salla_product_ids}}`, contents=`{{EA - Meta Pixel - product_contents}}`, content_name=`{{EA - Core - salla_product_name}}`, content_category=`{{EA - Core - salla_product_category}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_product_price}}` |
+| Search | `Search` | `Products Searched` | search_string=`{{EA - Core - salla_search_query}}` |
+| AddToWishlist | `AddToWishlist` | `Product Added to Wishlist` | *(omit `objectPropertyList` — no product data exists)* |
+| AddToCart | `AddToCart` | `Product Added` | content_type=`product`, content_ids=`{{EA - Core - salla_product_ids}}`, contents=`{{EA - Meta Pixel - product_contents}}`, content_name=`{{EA - Core - salla_product_name}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_add_to_cart_value}}` |
+| InitiateCheckout | `InitiateCheckout` | `checkout::started` | currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_checkout_value}}` |
+| Purchase | `Purchase` | `Order Completed` | content_type=`product`, content_ids=`{{EA - Core - salla_order_item_ids}}`, contents=`{{EA - Meta Pixel - order_contents}}`, num_items=`{{EA - Core - salla_order_num_items}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_order_value}}` |
+
+Purchase only — extra top-level parameter:
+```json
+{"type": "template", "key": "eventId", "value": "{{EA - Core - salla_order_id}}"}
+```
+
+Notes to put on the partial tags:
+- Search: *"search_string only. Salla doesn't push the result product IDs, so Advantage+ catalog ads can't use this event."*
+- AddToWishlist: *"Salla's wishlist push has no product data. Deliberately NOT enriched from 0.id - on category pages that would attach the wrong product."*
+- InitiateCheckout: *"checkout::started carries no product IDs; content_ids/contents deliberately absent."*
 
 ### Step 8c — CONDITIONAL: bought-together AddToCart
-Only if the bought-together check showed **no** `Product Added`. Create `EA - TikTok Pixel - bt_contents` (folder TikTok):
+Only if the bought-together check showed **no** `Product Added`. Create `EA - Meta Pixel - bt_contents` (folder Meta):
 ```js
 function() {
   var parse = {{EA - Core - parse_number}};
   var id = {{EA - Core - salla_bt_product_id}};
   if (!id) { return undefined; }
-  var c = { content_id: String(id), content_type: 'product', quantity: 1,
-            price: parse({{EA - Core - salla_bt_product_price}}) };
-  var n = {{EA - Core - salla_bt_product_name}};
-  if (n) { c.content_name = n; }
-  var cat = {{EA - Core - salla_bt_product_category}};
-  if (cat) { c.content_category = cat; }
-  return [c];
+  return [{ id: String(id), quantity: 1, item_price: parse({{EA - Core - salla_bt_product_price}}) }];
 }
 ```
-Tag `EA - TikTok Pixel - AddToCart - Bought Together`: event `AddToCart`, trigger `salla-bought-together::product.added`, `single_multi_product` `multiple`, contents `{{EA - TikTok Pixel - bt_contents}}`, value `{{EA - Core - salla_bt_product_price}}`. Quantity assumed 1 — the widget push carries no added-quantity field.
+Tag `EA - Meta Pixel - AddToCart - Bought Together`, `standardEventName` `AddToCart`, trigger `salla-bought-together::product.added`, properties: content_type=`product`, content_ids=`{{EA - Core - salla_bt_product_ids}}`, contents=`{{EA - Meta Pixel - bt_contents}}`, content_name=`{{EA - Core - salla_bt_product_name}}`, currency=`{{EA - Core - salla_currency}}`, value=`{{EA - Core - salla_bt_product_price}}`. Quantity is assumed 1 — the widget push has no added-quantity field (`0.product.quantity` is stock, not cart quantity).
 
 ### Step 9 — Verify
-`gtm_folder action=entities` on both folders; 7 tags (8 with the conditional); every variable/trigger foldered; every `{{...}}` matches an existing variable. Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
+`gtm_folder action=entities` on both folders. Confirm 7 tags (8 with the conditional) and every variable/trigger is foldered. Check **every `{{...}}` string in every tag matches a variable that exists** (GTM resolves by name and fails silently). Paginate. Then run `gtm_workspace` `quickPreview` and search the (large) result for `compilerError`.
 
 ### Step 10 — Report and stop
-IDs, template ID, which Purchase name you used and why, created vs reused, live-site check results (dataLayer name, existing install, search frequency, bought-together outcome), the partial events, the optional Contact extra, that the base snippet needs diffing, and whether tags were left paused for a missing pixel ID. **Do not publish.**
+State: IDs used, template ID, created vs reused, live-site check results (dataLayer name, native pixel, search frequency, bought-together outcome), the partial events and why, the optional `Contact` (WhatsApp click) extra, and that `content_ids` must be verified against the catalog. **Do not publish.**
 
 ---
 
 ## CRITICAL GOTCHAS
 
-1. **The template does not load the pixel.** Base Custom HTML at priority 100 is mandatory.
-2. **Don't use the GA4 auto-ecommerce toggle.** `enhance_ecomm: true` reads `ecommerce.items`. Salla doesn't use GA4 ecommerce — product data sits under `"0"` — so the toggle would silently send empty events. It also disables the `query` and `single_multi_product` fields.
-3. **Stale `"0"` data.** Compute values from fields in the current push (fact #2). On the bought-together event `0.id` is the main product, not the added one.
-4. **One source per action** — `Order Completed` for purchase; never the legacy `addToCart` / `removedFromCart` / `detail` duplicates.
-5. **Plain vs hashed is a per-store decision, not a house style.** Verify the installed template and input format.
-6. **Placeholder pixel IDs go live if published.** Pause tags until the real ID exists.
-7. **Custom-named dataLayer** — check `l=` in Step 2.
-8. **`update` replaces the whole entity** — send complete object + current `fingerprint`.
-9. **Rate limit** — `429 Quota exceeded` is transient.
-10. **Template list / workspace status overflow the token limit** — parse the saved file with a script.
+1. **Stale `"0"` data (fact #2).** Values not in the current push survive from the previous one. Compute; don't trust leftovers. On the bought-together event, `0.id` is the wrong product.
+2. **One source per action.** `Order Completed` for purchase; `Product Viewed` / `Product Added` — never the legacy `detail` / `addToCart` / `removedFromCart` duplicates.
+3. **Custom-named dataLayer.** Check the `l=` parameter in Step 2. A mismatch means zero events and no error anywhere.
+4. **Native Salla pixel (fact #11).** Non-null `store.facebook_pixel_id` = double counting.
+5. **Investigate duplicate Pixel ID warnings.** The Meta template re-runs `fbq('init')` on each tag to refresh advanced matching. Confirm with `fbq.getState().pixels` — also count actual event requests.
+6. **`optInMetaCAPI` defaults to `true`** — it authorises Meta to set up a CAPI integration on the client's behalf. Always `false`.
+7. **`update` replaces the whole entity** — send the complete object plus current `fingerprint`.
+8. **GTM resolves variables by name.** Renaming doesn't update `{{...}}` references.
+9. **Rate limit:** ~5+ writes/minute returns `429 Quota exceeded`. Transient — wait and retry.
+10. **Browser verification:** tracking requests are often POST/`fetch`; Resource Timing doesn't show their bodies. Inspect Network payloads and the Pixel Helper.
 
 ---
 
 ## POST-PUBLISH CHECKLIST (for the person who publishes)
 
-- GTM Preview: base tag fires before event tags; each event fires once.
-- TikTok Pixel Helper: `contents` is a real array on product pages and the thank-you page.
-- Search a word: Search carries both `query` and `search_string`, Arabic text intact.
-- Heart a product on a category page: AddToWishlist fires with no product attached.
-- Events Manager → Test Events: Purchase value = amount paid incl. shipping; `order_id` populated.
-- Events Manager → event detail: check matching diagnostics on Purchase only when enabled.
-- No `[TikTok Pixel] Invalid pixel ID` in the console.
-- Salla dashboard: no separate TikTok integration also enabled.
+- GTM Preview: each event fires once; `content_ids` is a real array on product pages and the thank-you page.
+- Add a product with quantity 3: AddToCart value = 3 × price.
+- Search a word: one Search event with the right `search_string` (Arabic text intact).
+- Heart a product on a category page: AddToWishlist fires with **no** product attached.
+- Meta Pixel Helper: no warnings beyond the expected duplicate-init notice.
+- Events Manager → Test Events: Purchase value = amount paid incl. shipping; currency SAR.
+- Reload the thank-you page: verify the source suppresses repeat sends. Check Pixel/CAPI dedup separately.
+- Events Manager → Purchase → if authorized, check matching diagnostics separately from event receipt.
+- Commerce Manager → Catalog: one `content_ids` value resolves to a product.
+- Salla dashboard → Integrations: Meta Pixel field empty.
 
 ---
 
 ## Sources
-- TikTok — Standard events & parameters — https://ads.tiktok.com/resources/help/article/standard-events-parameters?lang=en
-- TikTok — How to adopt TikTok's updated standard events (CompletePayment → Purchase) — https://ads.tiktok.com/resources/help/article/how-to-adopt-tiktoks-updated-standard-events
-- TikTok official GTM template — https://github.com/tiktok/gtm-template-pixel
+- Meta Pixel standard events reference — https://developers.facebook.com/docs/meta-pixel/reference
+- Meta Business Help: standard events specifications — https://www.facebook.com/business/help/402791146561655

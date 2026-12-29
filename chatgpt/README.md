@@ -1,5 +1,10 @@
 # ChatGPT Ads (OpenAI) pixel via GTM — Salla
 
+| Route | Folder | What it builds |
+|---|---|---|
+| Client-side (web GTM) | [`client-side/`](client-side/) | The OpenAI pixel in the browser |
+| Server-side | [`server-side/`](server-side/) | Status note only: no verified server route exists yet |
+
 A workflow that lets an LLM agent install the ChatGPT Ads measurement pixel and its conversion events on **any Salla store** through Google Tag Manager.
 
 Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds five tags in a separate GTM workspace, verifies them, and stops. It never publishes.
@@ -16,8 +21,8 @@ Verify this sample workflow against the current store. The agent finds the conta
 
 | Path | Use it when |
 |---|---|
-| [`chatgpt-ads-pixel-gtm-salla-prompt.md`](chatgpt-ads-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
-| [`skill/chatgpt-ads-pixel-gtm-salla/`](skill/chatgpt-ads-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the pixel rules and the tag code. |
+| [`chatgpt-ads-pixel-gtm-salla-prompt.md`](client-side/chatgpt-ads-pixel-gtm-salla-prompt.md) | You use any LLM agent. One self-contained file: paste it in and fill the inputs. |
+| [`skill/chatgpt-ads-pixel-gtm-salla/`](client-side/skill/chatgpt-ads-pixel-gtm-salla/) | You use Claude Code. `SKILL.md` is the workflow, `reference.md` holds the Salla dataLayer, the pixel rules and the tag code. |
 
 Both contain the same workflow. The prompt is the two skill files joined together.
 
@@ -39,21 +44,21 @@ Connect your agent to a GTM MCP server first, then send it one line.
 **ChatGPT** (installs the skill once; open a new chat afterwards, because skills load when a chat starts):
 
 ```text
-Help me install the following skill into my personal ChatGPT skill directory: https://github.com/eslamaboushashaa/gtm_tracking_for_salla/tree/main/chatgpt/skill/chatgpt-ads-pixel-gtm-salla
+Help me install the following skill into my personal ChatGPT skill directory: https://github.com/eslamaboushashaa/gtm_tracking_for_salla/tree/main/chatgpt/client-side/skill/chatgpt-ads-pixel-gtm-salla
 ```
 
-If your ChatGPT has no Skills, paste [`chatgpt-ads-pixel-gtm-salla-prompt.md`](chatgpt-ads-pixel-gtm-salla-prompt.md) into the chat instead: same workflow in one file.
+If your ChatGPT has no Skills, paste [`chatgpt-ads-pixel-gtm-salla-prompt.md`](client-side/chatgpt-ads-pixel-gtm-salla-prompt.md) into the chat instead: same workflow in one file.
 
 **Claude Code** (installs the skill once):
 
 ```text
-Install the skill from https://github.com/eslamaboushashaa/gtm_tracking_for_salla/tree/main/chatgpt/skill/chatgpt-ads-pixel-gtm-salla into ~/.claude/skills/
+Install the skill from https://github.com/eslamaboushashaa/gtm_tracking_for_salla/tree/main/chatgpt/client-side/skill/chatgpt-ads-pixel-gtm-salla into ~/.claude/skills/
 ```
 
 Or copy it yourself from a clone of this repo:
 
 ```bash
-cp -r skill/chatgpt-ads-pixel-gtm-salla ~/.claude/skills/
+cp -r client-side/skill/chatgpt-ads-pixel-gtm-salla ~/.claude/skills/
 ```
 
 Then ask it to set up the ChatGPT Ads pixel for your Salla store and give it the three inputs listed above.
@@ -81,4 +86,4 @@ Then ask it to set up the ChatGPT Ads pixel for your Salla store and give it the
 
 ## Before release
 
-Check the [payload types, matching data and consent rules](skill/chatgpt-ads-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.
+Check the [payload types, matching data and consent rules](client-side/skill/chatgpt-ads-pixel-gtm-salla/reference.md#payload-and-privacy-checks), then run the [read-only audit](../audit/README.md). Use an approved test checkout. Preview can send real events.
