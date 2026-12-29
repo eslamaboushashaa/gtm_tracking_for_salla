@@ -55,6 +55,7 @@ The source columns contain candidate raw pushes. A dash means no default. An ast
 | Remove | remove_from_cart | removedFromCart* | — | — | — | remove_from_cart | — |
 | Checkout | begin_checkout | checkout::started* | InitiateCheckout | START_CHECKOUT | InitiateCheckout | begin_checkout | Begin checkout* |
 | Coupon | — | Coupon Applied* | — | — | — | apply_coupon | — |
+| Receipt product click | — | Product Clicked* | — | — | — | click_on_upselling_product | — |
 | Purchase | purchase | Order Completed | Purchase | PURCHASE | Purchase | purchase | Purchase |
 | Refund | webhook* | confirmed refund* | — | — | — | refund | adjustment* |
 | Login | — | auth::logged.in* | — | LOGIN* | — | login | — |
@@ -63,6 +64,7 @@ The source columns contain candidate raw pushes. A dash means no default. An ast
 - Confirmed steps, routes and webhooks are semantic labels, not literal GTM event names. The built-in Stape list above reflects the observed app version. Capture any additional store event or custom action in the same table before activation. Search, Wishlist and Login are **always built**, from Salla's own events, on both sources: the Stape app has no event for them. Keep the success condition on Wishlist and Login. LIST_VIEW and LOGIN are browser-only in the supplied Snap workflow. Additional social rows require explicit platform mappings and tests. An ID-less TikTok page stays browser-only.
 - **Never build a tag for a step inside Salla's checkout page**: no `add_shipping_info`, `add_payment_info`, AddPaymentInfo or ADD_BILLING. GTM does not run there, so the event would never fire or would count a fraction of orders. Report the payment method and free shipping as parameters of `purchase` (GA4 reference, *Discounts, coupons and free shipping*).
 - `Coupon Applied` is sent on both sources, with `success: true` only. It covers coupons entered in the cart, not on the checkout page.
+- `click_on_upselling_product` is sent on both sources, on the thank-you page only (GA4 reference, *Product clicks on the receipt page*).
 - If raw names overlap, prefer Stape decoration. With decoration off, require proof of the emitter and current-push structure. A stale merged ecommerce object is not proof. Never infer a checkout from cart contents alone. Ignore failed operations. Deduplicate bundle notifications by action, not by product ID.
 - Stape adapter uses the current message's `ecommerce.transaction_id`, `currency`, `value`, `tax`, `shipping` and `items[].item_id/item_name/price/quantity` **under ecommerce**. Read as a snapshot with Data Layer Variable v1 on the whole object or a verified equivalent. Bind EA - Core order ID to that transaction string. For native only, use verified `0.order_id`, `0.products`, `0.prices.*` and `0.id`. Keep leading zeroes. Match internal ID vs reference number to the webhook on a real test receipt.
 - Map item_id to the feed key, preserving variants. GA4 items keep item_id, price and quantity. Meta and Snap contents use id, item_price and quantity. TikTok uses content_id, price and quantity. Send string ID arrays and sum quantities for item counts. Derive cart changes from the action delta. Validate money as finite numbers, preserve a real zero and apply each discount once. GA4 value is net merchandise. Tax and shipping are separate. Use ads_value for a distinct Ads basis. The store must verify whether ecommerce.value includes charges before assigning either amount.
@@ -342,6 +344,7 @@ This section governs every add example below. Create `EA - Core - action_quantit
 | Cart opened | view_cart | Current cart snapshot with all lines |
 | checkout::started | begin_checkout | Join only to a verified fresh cart. The sample push has value and currency only. Flag missing items as incomplete. |
 | Coupon Applied, success true | apply_coupon | Code, type, amount, value after discount, free shipping and unit count. No items. See *Discounts, coupons and free shipping*. |
+| Product Clicked on the thank-you page | click_on_upselling_product | Flat product parameters of the clicked product. See *Product clicks on the receipt page*. |
 | Shipping or payment step | not built | The step is inside Salla's checkout page, where GTM does not run. No add_shipping_info and no add_payment_info. |
 | Order Completed | purchase | 0.order_id, 0.products, currency, tax and shipping. Exclude duplicate purchase and mobile::order.placed pushes. |
 | Confirmed refund if in scope | refund | Original transaction_id and actual refunded lines and units for partial refunds. Keep separate partial refunds distinct. |
@@ -392,6 +395,27 @@ Traps seen on a live store:
 - **Stape's purchase item prices are before discounts**, and `items[].discount` is 0. Spread the order discount over the lines, or GA4 item revenue is higher than the purchase value.
 - **A free order.** With a 100% coupon Salla sent the full price in `prices.total` and `total`, and 0 only in `subtotal`, with `payment_method: "free"`. A native build that reads `prices.total` reports revenue nobody paid. Also test one order with a partial coupon.
 - **Category path.** The same product is `A/B/C` on product and cart events and `A, B, C` on the order. Split it into `item_category` … `item_category5` so both match.
+
+### Product clicks on the receipt page
+
+**`click_on_upselling_product`** measures which products customers click on the thank-you page, right after an order. Build it on both event sources.
+
+- **Trigger:** custom event `Product Clicked`, exact name, and a condition that the page is the receipt: path `/thankyou/<order>` or page slug `thank-you`. Salla pushes a mirror for the same click, `salla-products-slider::product.clicked`. Listening to both counts every click twice. Clicks on the lines of the order itself push neither.
+- **Source:** the raw current push, `[0].product` (`id`, `name`, `price`, `sku`, `category.name`), `[0].position` and `[0].source`.
+- **Trap:** do not read `0.id`, `0.name` or `0.price` through a Data Layer Variable. GTM merges key 0, so after a click it still holds the slider's first product and the order. The clicked product is only under `0.product`.
+
+| Parameter | Value | GA4 definition (event scope) |
+|---|---|---|
+| `product_id`, `product_name`, `product_category`, `product_sku` | the clicked product | custom dimensions |
+| `value`, `currency` | its price, same basis as `view_item` | built in |
+| `product_position` | place in the slider, from 1 | custom metric, standard |
+| `list_source` | Salla's `source`, for example `selected` | custom dimension |
+| `in_order` | `yes` when the product is in the `Order Completed` push of this page, else `no`; omit when there is no such push | custom dimension |
+| `order_id` | the purchase `transaction_id` | do not register: high cardinality |
+
+Send flat parameters, not `items`: the Google tag drops the array from an event that is not one of GA4's own. The product page that opens next sends `view_item` with the item. The click leaves the page, so confirm in Network that the hit is sent before the navigation.
+
+The slider's content is a store setting. Check what it shows (chosen products, or only *Recently viewed*) before calling the result upselling.
 
 ### Salla checkout and revenue decisions
 
