@@ -62,7 +62,8 @@ The client-side Snapchat skill must be built first. This skill then changes it a
 5. **Permitted matching data on each eligible event**: email, phone, first and last name, `external_id`, location, IP and user agent.
 6. Never fabricate a click ID. Never send a guest token as `external_id`.
 7. The access token lives only in the server Constant `EA - Snap CAPI - access_token`, typed by the owner.
-8. Reuse before creating; every entity gets a folder and a `notes` value.
+8. **Stape template: map server data and user data by hand, automap off** (foundation 9.5). Event time, IP, user agent, `sc_click_id` and `sc_cookie1` are then required rows.
+9. Reuse before creating; every entity gets a folder and a `notes` value.
 
 ## Report
 
