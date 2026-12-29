@@ -5,7 +5,7 @@ description: Build or review GA4 tracking for Salla through web and server Googl
 
 # GA4 through GTM for Salla
 
-Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+Read `master.md` first (embedded in a pasted prompt). Its event-source question, matrix and identity rules govern this workflow. Ask the user which event source the store uses before anything else. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
 
 Set up GA4 for a Salla store in an unpublished workspace. Read the reference before starting. For audit-only requests skip all writes and use Preview.
 

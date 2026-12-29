@@ -27,8 +27,8 @@ These limits are this repo's rule, not a figure published by any platform. They 
 | Measure | Limit |
 |---|---|
 | Eligible Salla orders with exactly one purchase on the intended destination route | 95% or more |
-| Email carried when available, verified for the buyer and permitted for that destination | 95% or more |
-| Phone carried when available, verified for the buyer and permitted for that destination | 95% or more |
+| Email carried when available | 95% or more |
+| Phone carried when available | 95% or more |
 | Orders with more than one purchase on the same route | 0 |
 | Purchases with no Salla order | 0 |
 
@@ -138,7 +138,7 @@ Fill one table per ad platform from Preview. One row per event, one column group
 | InitiateCheckout | | | |
 | Purchase | | | |
 
-The first row is illustrative. Check only eligible fields. A guest order may contain the guest buyer's own current-order data. Unverified post-logout activity must not recover any past customer. Recheck grant, withdrawal, account change, expiry and partial profiles in both browser and server. Fail any cross-person field.
+The first row is illustrative. Check only eligible fields. A guest order may contain the guest buyer's own current-order data. After logout the stored identity of the same browser keeps matching (foundation section 4); a different signed-in customer replaces it and nothing of the first remains. Recheck grant, withdrawal, account change, expiry and partial profiles in both browser and server. Fail any cross-person field.
 
 ## Salla purchase and checkout checks
 
@@ -287,7 +287,7 @@ Recommend HOLD when verdict 1 or 2 is FAIL, BLOCKED or UNTESTED for a key event,
 
 When the store has a server container, also run the verification list in [`server-side-core/foundation.md`](../server-side-core/foundation.md) (section 14) and the platform checks in each server-side `reference.md`: [meta](../meta/server-side/skill/meta-capi-sgtm-salla/reference.md) · [tiktok](../tiktok/server-side/skill/tiktok-events-api-sgtm-salla/reference.md) · [snapchat](../snapchat/server-side/skill/snap-capi-sgtm-salla/reference.md) · [ga4](../ga4/server-side/skill/ga4-sgtm-salla/reference.md) · [google-ads](../google-ads/server-side/skill/google-ads-sgtm-salla/reference.md). The four results that decide whether a server build is correct:
 
-1. **Identity**. Test A signed in, A signed out with fresh same-person proof, unknown guest, guest purchase and B without a phone. Continue advertising for authorized confirmed A only. No A fields on B or unknown visitors. Inspect automatic reads and server cookies. GA4 clears user_id at logout.
+1. **Identity**. Test A signed in, A signed out (stored identity still sent), a never-identified guest (no identity), a guest purchase and B signing in on the same browser. No A fields once B is signed in. Inspect automatic reads and server cookies. GA4 clears user_id at logout.
 2. **Event IDs**. Verify matching names and IDs on paired social destinations. Verify Analytics forwarding and Ads transaction IDs independently.
 3. **One source**. Map one producer per action, suffix and route. Confirm all active app, theme, gateway and GTM integrations with actual traffic.
 4. **Purchase**. Reconcile every eligible order per destination. Test simultaneous web and webhook delivery, timeout after send, retry after failure, a delayed payment and no thank-you page.

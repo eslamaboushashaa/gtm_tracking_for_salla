@@ -1,6 +1,6 @@
 # REFERENCE — Google Ads through server GTM on Salla
 
-Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+Apply Master instructions first. Ask the user which event source the store uses before building: the Stape app's events or Salla's own events (Master instructions). Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
 
 Read the SERVER-SIDE FOUNDATION and the GA4 server-side reference first. Settings below were read from a working build in December 2026.
 
@@ -13,7 +13,7 @@ The GA4 `purchase` event carries what the Ads tag needs:
 | `transaction_id` | `{{EA - Core - salla_order_id}}` |
 | `currency`, `value`, `items` | as the GA4 skill defines |
 | `ads_value` | the conversion value on the store's Ads revenue basis |
-| `user_data` | Optional, only for an authorized enhanced conversion for this confirmed customer |
+| `user_data` | `{{EA - GA4 - user_provided_data}}` |
 | `new_customer` | boolean when known, absent when unknown |
 
 `EA - GA4 - user_provided_data` is a **User-Provided Data** variable, manual mode:
@@ -72,7 +72,7 @@ Remove user_data, ads_value, legacy ads_order_total and new_customer on the GA4 
 |---|---|---|
 | Label belongs to the account | Google Ads → the conversion action's tag setup | Conversion ID and label match the ones in the container |
 | Order ID | Outgoing Ads request in server Preview | Present and equal to the Salla order ID |
-| User-provided data | Same request | Only with EC enabled and verified permission. Check E.164 at input and Ads diagnostics when encrypted |
+| User-provided data | Same request | Present for an identified buyer; phone in E.164 |
 | One purchase | Thank-you page reload; Ads conversion diagnostics | One conversion per order |
 | Value | Same request | The agreed basis, a number, with the order's currency |
 | One source | dataLayer and web container | No `services::adwords.init` native tag on the same label; no web Ads purchase tag |

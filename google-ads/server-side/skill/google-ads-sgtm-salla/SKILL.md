@@ -5,7 +5,7 @@ description: Use when asked to install, set up or audit Google Ads conversion tr
 
 # Google Ads through server GTM — Salla stores
 
-Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+Read `master.md` first (embedded in a pasted prompt). Its event-source question, matrix and identity rules govern this workflow. Ask the user which event source the store uses before anything else. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
 
 ## Before building or auditing
 

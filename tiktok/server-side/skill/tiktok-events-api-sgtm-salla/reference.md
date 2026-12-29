@@ -1,6 +1,6 @@
 # REFERENCE — TikTok Events API via server GTM on Salla
 
-Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape. For Video Shopping Ads verify event-level `content_ids` and `content_type` alongside `contents` in both requests. Use product or product_group according to the feed. Sanitize search_string. [TikTok fields](https://ads.tiktok.com/resources/help/article/about-parameters?lang=en).
+Apply Master instructions first. Ask the user which event source the store uses before building: the Stape app's events or Salla's own events (Master instructions). Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape. For Video Shopping Ads verify event-level `content_ids` and `content_type` alongside `contents` in both requests. Use product or product_group according to the feed. Sanitize search_string. [TikTok fields](https://ads.tiktok.com/resources/help/article/about-parameters?lang=en).
 
 Read the SERVER-SIDE FOUNDATION first. Parameter keys below were read from a working hand-built container on the Stape TikTok Events API template (`stape-io/tiktok-tag`, `stape_2_0_1`, Events API v1.3). Read the installed template before relying on a key.
 
@@ -20,7 +20,7 @@ TikTok's Event Match Quality is a weighted view of how many events carry each ma
 | `phone` | `{{EA - Core - customer_phone_e164}}` |
 | `external_id` | `{{EA - Core - customer_external_id}}` |
 
-The template takes one mode per tag (hashed or not). The normal helper supplies verified plain fields, so use the non-hashed mode and let the pixel hash. **TikTok hashes the phone in E.164 with the `+`** (`+9665XXXXXXXX`): always give it `customer_phone_e164`, never the digits form that Meta and Snapchat take (foundation 3.2.1).
+The template takes one mode per tag (hashed or not). Identity is plain everywhere in this build, including the stored identity (foundation 4.2), so use the non-hashed mode and let the pixel hash. **TikTok hashes the phone in E.164 with the `+`** (`+9665XXXXXXXX`): always give it `customer_phone_e164`, never the digits form that Meta and Snapchat take (foundation 3.2.1).
 
 **Page view.** The TikTok base template calls `ttq.page()` with no event ID. A server `Pageview` with an ID then has no browser twin to merge with. Choose one [decide]:
 
@@ -60,8 +60,8 @@ eventTime        = {{EA - ED - event_time}}
 pageLocation     = {{EA - ED - page_location}}
 pageReferrer     = {{EA - ED - page_referrer}}
 limitedDataUse   = false
-adStorageConsent = required
-enableEventEnhancement = false   # pin explicitly until same-person isolation is verified
+adStorageConsent = optional                   # required when the store's policy says so [decide]
+enableEventEnhancement = true    # stores the hashed user data in _gtmeec-tt and fills later events that lack it
 useOptimisticScenario = false
 userDataList:
   email       = {{EA - ED - email_address}}
