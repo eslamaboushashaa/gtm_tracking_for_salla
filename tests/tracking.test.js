@@ -149,6 +149,7 @@ test('a real zero stays zero even with items', () => {
 test('no tag is specified for a step inside the checkout page, and coupons go to GA4', () => {
   const rows = read('MASTER.md').split('\n').filter(x=>x.startsWith('| '));
   assert.equal(rows.filter(x=>/shipping_info|payment_info|AddPaymentInfo|ADD_BILLING/.test(x)).length,0);
+  assert.equal(rows.filter(x=>/^\| Receipt product click \|.*Product Clicked\*.*click_on_upselling_product/.test(x)).length,1);
   assert.equal(rows.filter(x=>/^\| Coupon \|.*Coupon Applied\*.*apply_coupon/.test(x)).length,1);
 });
 test('the Data Client is asked before the GA4 client', () => {
