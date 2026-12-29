@@ -232,6 +232,24 @@ On one live store, on a page where `salla.config.get('user')`, `localStorage.use
 
 Therefore identity is read through one variable that checks every source (section 3), never through a single dataLayer path.
 
+### 2.4 Salla can remove keys from a dataLayer push [seen on one demo store — check on every store]
+
+On Salla's demo store, with Twilight SDK 3.0.132, `window.dataLayer` was wrapped so that the top-level keys `data`, `form_data`, `gateway`, `config`, `request` and `headers` were deleted from every pushed object before GTM saw it. Where that wrapper is active:
+
+- A Data Layer Variable on `data.…` (for example `data.cart.items`) is always undefined, even though the same payload is visible in the network response.
+- A custom push that nests its payload under one of those six keys arrives empty. Name custom objects otherwise (`ecommerce`, `user_data`, a prefixed key).
+
+Check before building: in web Preview, open the Data Layer tab of real Salla pushes that the client-side references read under `data` (the cart events). If no push on the store ever shows one of the six keys, the wrapper is active: read the value from the key `"0"` of the push, from the Stape app's events, or through the tracker API in 2.5. Do not test by pushing a fake event on the live store.
+
+### 2.5 Salla's analytics tracker API [not run in this repo — verify before use]
+
+Twilight exposes `Salla.analytics.registerTracker({name, track: function(event, payload) {…}, page: function() {…}})`. A registered tracker receives Salla's ecommerce events (`Product Viewed`, `Product Added`, `Order Completed` and the rest) with their payload, and is reported to also receive events that fired before it registered. It is a third event source beside 2.1 and 2.2, and the one to use when 2.4 strips what the dataLayer pushes carry.
+
+- If used, a Custom HTML tag registers one tracker inside `Salla.onReady` and re-pushes each event to the dataLayer under a prefixed event name with the payload under a key that is not one of the six in 2.4.
+- Never copy the customer into that push. Identity still comes from the identity variable (section 3).
+- The rule of 2.2 holds: one event source per platform event. Do not wire the tracker and Salla's own pushes to the same tag.
+- Confirm the signature, the event names and the payload shape on the current store before building on it.
+
 ---
 
 ## 3. The shared identity variable
@@ -259,14 +277,14 @@ Take each field from the first source that has a valid plain value.
 | Field | Rule |
 |---|---|
 | `em` | Trim, lowercase, must look like an email. |
-| `ph` | Digits only with country code and no `+`. Convert Arabic and Persian digits. Drop a leading `00`. Saudi forms `05XXXXXXXX`, `5XXXXXXXX`, `9660 5XXXXXXXX` become `9665XXXXXXXX`. Reject anything shorter than 11 or longer than 15 digits, and any `966…` number that is not `9665` + 8 digits. |
+| `ph` | Digits only with country code and no `+`. Convert Arabic and Persian digits. Drop a leading `00`. A number that already has its country code is kept. A local form `05XXXXXXXX` or `5XXXXXXXX` carries no country code and the same shape is a Saudi or an Emirati mobile, so it takes the dialing code of the signed-in customer's country (`sa` → `966`, `ae` → `971`); the store's home country when the customer's country is unknown [decide, default `sa`]; and is dropped when the customer's country is known and uses neither. `9660 5XXXXXXXX` becomes `9665XXXXXXXX`. Reject anything shorter than 11 or longer than 15 digits, and any `966…` number that is not `9665` + 8 digits. |
 | `phone_e164` | `+` followed by `ph`. Section 3.2.1 says which platform takes which form. One hash cannot serve all four, so the phone is stored and sent unhashed and each platform's tag formats and hashes it. |
 | `fn`, `ln` | From the separate first-name and last-name fields. Lowercase, punctuation removed. **Never split a full name.** Plain names win. A 64-hex value from the purchase push's `customer.first_name` / `last_name` is used only when no plain name exists, and passed on as it is (every tag keeps a 64-hex value); the hash of an empty string is dropped. |
 | `ge` | `m` or `f`. |
-| `db` | `YYYYMMDD`, year 1900 or later. |
-| `country` | Two lowercase letters. `sa` when the phone starts with `966`; else the signed-in customer's `country_code`. Never a guest's `country_code`. |
+| `db` | `YYYYMMDD`, year 1900 or later and not in the future, from the signed-in customer's `birthday`. Stored with the rest of the identity (section 4.2), so later visits of the same customer carry it. |
+| `country` | Two lowercase letters. `sa` when the phone starts with `966`, `ae` when it starts with `971`; else the signed-in customer's `country_code`. Never a guest's `country_code`. |
 | `external_id` | Section 5. |
-| `ct`, `st`, `zp` | Section 6. |
+| `ct`, `st`, `zp` | Plain trimmed text from the Stape app's `user_data.city`, `.region`, `.postal_code` when the app supplies them, else the stored value. Empty on most stores today (section 6.1); the server then fills location from request headers (section 6.2). Each platform's format is applied in the server variables of section 6.3. |
 
 Never read payment data, the Apple Pay token, or the shipping contact. Never output the full name.
 
@@ -296,6 +314,9 @@ function() {
     v = String(v).replace(/^\s+|\s+$/g, '');
     return /^(undefined|null|nan)$/i.test(v) ? '' : v;
   }
+  var HOME = 'sa';                                  // the store's home country [decide]
+  var DIAL = {sa: '966', ae: '971'};                // countries whose local mobile form is 05XXXXXXXX
+  var cc = '';                                      // the signed-in customer's country, set below
   function hashed(v) { return /^[a-f0-9]{64}$/i.test(v); }
   function first() { for (var i = 0; i < arguments.length; i++) { if (arguments[i]) { return arguments[i]; } } return ''; }
   function email(v) { v = s(v).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : ''; }
@@ -303,9 +324,12 @@ function() {
     var c = s(v).replace(/[\u06f0-\u06f9]/g, function(x) { return x.charCodeAt(0) - 1776; });
     if (hashed(c) || !/^\+?[\d\u0660-\u0669() .-]+$/.test(c)) { return ''; }
     var d = c.replace(/[\u0660-\u0669]/g, function(x) { return x.charCodeAt(0) - 1632; }).replace(/\D/g, '').replace(/^00/, '');
-    if (/^05\d{8}$/.test(d)) { d = '966' + d.substr(1); }
-    else if (/^5\d{8}$/.test(d)) { d = '966' + d; }
-    else if (/^96605\d{8}$/.test(d)) { d = '966' + d.substr(4); }
+    var local = /^05\d{8}$/.test(d) ? d.substr(1) : /^5\d{8}$/.test(d) ? d : '';
+    if (local) {                                    // no country code in the number
+      var dial = DIAL[cc || HOME];
+      if (!dial) { return ''; }                     // known country that does not use this form: never guess
+      d = dial + local;
+    } else if (/^96605\d{8}$/.test(d)) { d = '966' + d.substr(4); }
     if (d.charAt(0) === '0' || d.length < 11 || d.length > 15) { return ''; }
     return /^966/.test(d) && !/^9665\d{8}$/.test(d) ? '' : d;
   }
@@ -314,6 +338,14 @@ function() {
     if (hashed(v)) { return ''; }
     return v.toLowerCase().replace(/[!-\/:-@\[-`{-~\u060C\u061B\u061F\u0640]/g, '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
   }
+  function birth(v) {
+    if (v && typeof v === 'object') { v = v.date; }
+    var m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(s(v));   // YYYY-MM-DD from Salla, YYYYMMDD when stored
+    if (!m || +m[1] < 1900 || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) { return ''; }
+    return new Date(+m[1], +m[2] - 1, +m[3]).getTime() > new Date().getTime() ? '' : m[1] + m[2] + m[3];
+  }
+  function loc(v) { v = s(v); return hashed(v) || v.length > 60 ? '' : v; }
+  function fromPhone(p) { return /^966/.test(p) ? 'sa' : /^971/.test(p) ? 'ae' : ''; }
   function signedIn(u) { return u && /^(user|customer)$/i.test(s(u.type)) && /^[1-9]\d{0,15}$/.test(s(u.id)); }
 
   var cfg = {}, ls = {}, sg = window.stapeGtm || {};
@@ -324,6 +356,9 @@ function() {
   var st = {{EA - Core - stored_identity}} || {};          // section 4; {} when nothing is stored
   var dlType = s({{EA - Core - salla_user_type}}).toLowerCase();
   var dlSigned = /^(user|customer)$/.test(dlType);
+
+  cc = first(dlSigned ? s({{EA - Core - salla_user_country_code}}) : '', s(cfg.country_code), s(ls.country_code)).toLowerCase();
+  if (!/^[a-z]{2}$/.test(cc)) { cc = ''; }
 
   var out = {};
   out.em = first(email({{EA - Core - salla_customer_email}}), email({{EA - Core - salla_user_email}}),
@@ -340,8 +375,10 @@ function() {
   var g = first(s({{EA - Core - salla_user_gender}}), s(cfg.gender), s(ls.gender)).toLowerCase();
   out.ge = g === 'male' || g === 'm' ? 'm' : g === 'female' || g === 'f' ? 'f' : '';
 
-  var cc = first(dlSigned ? s({{EA - Core - salla_user_country_code}}) : '', s(cfg.country_code), s(ls.country_code)).toLowerCase();
-  out.country = /^966/.test(out.ph) ? 'sa' : /^[a-z]{2}$/.test(cc) ? cc : '';
+  out.country = fromPhone(out.ph) || cc;
+
+  // Birth date of the customer Salla knows on this page; the stored one fills it below.
+  out.db = first(dlSigned ? birth({{EA - Core - salla_user_birthday}}) : '', birth(cfg.birthday), birth(ls.birthday));
 
   var id = first(dlSigned ? s({{EA - Core - salla_user_id}}) : '', s({{EA - Core - stape_user_customer_id}}),
                  s(cfg.id), s(sg.customerId), s(ls.id));
@@ -360,7 +397,13 @@ function() {
   if (!out.fn) { out.fn = name(st.fn) || hashedName(st.fn); }
   if (!out.ln) { out.ln = name(st.ln) || hashedName(st.ln); }
   if (!out.ge && /^[mf]$/.test(s(st.ge))) { out.ge = s(st.ge); }
-  if (!out.country) { out.country = /^966/.test(out.ph) ? 'sa' : /^[a-z]{2}$/.test(s(st.country)) ? s(st.country) : ''; }
+  if (!out.db) { out.db = birth(st.db); }
+  if (!out.country) { out.country = fromPhone(out.ph) || (/^[a-z]{2}$/.test(s(st.country)) ? s(st.country) : ''); }
+
+  // Location: the customer's own data only. Empty on most stores; the server falls back to request headers (section 6.2).
+  out.ct = first(loc({{EA - Core - stape_user_city}}), loc(st.ct));
+  out.st = first(loc({{EA - Core - stape_user_region}}), loc(st.st));
+  out.zp = first(loc({{EA - Core - stape_user_postal_code}}), loc(st.zp));
   if (!out.external_id && /^[1-9]\d{0,15}$/.test(s(st.external_id))) { out.external_id = s(st.external_id); }
 
   // Names: Salla's purchase push gives only SHA-256 names. Use them when nothing plain exists.
@@ -372,7 +415,11 @@ function() {
 
 Note what the function does **not** do: it never returns early because the dataLayer says guest. `dlSigned` gates only the dataLayer's own `user.id` and `user.country_code`.
 
-Variables it needs that the client-side skills do not create: `EA - Core - salla_user_*` (Data Layer Variables on `user.id`, `user.type`, `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`), `EA - Core - stape_user_*` (Data Layer Variables on `user_data.email_address`, `user_data.phone_number`, `user_data.first_name`, `user_data.last_name`, `user_data.customer_id`), `EA - Core - salla_customer_first_name` and `_last_name` (Data Layer Variables on `customer.first_name`, `customer.last_name`), and `EA - Core - stored_identity` (section 4).
+Variables it needs that the client-side skills do not create: `EA - Core - salla_user_*` (Data Layer Variables on `user.id`, `user.type`, `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`), `EA - Core - stape_user_*` (Data Layer Variables on `user_data.email_address`, `user_data.phone_number`, `user_data.first_name`, `user_data.last_name`, `user_data.customer_id`, `user_data.city`, `user_data.region`, `user_data.postal_code`), `EA - Core - salla_customer_first_name` and `_last_name` (Data Layer Variables on `customer.first_name`, `customer.last_name`), and `EA - Core - stored_identity` (section 4).
+
+**Home country [decide].** `HOME` decides what a local number with no country code becomes when the customer's country is unknown. Set it to the store's main market. Add a country to `DIAL` only when its local mobile form is `05XXXXXXXX`. Salla's config and local storage were seen to hold the mobile with `+` and country code, so the local branch should be rare: when Preview shows it used often, find the source that sends a bare number and read that source's own country-code field instead.
+
+**Birthday format.** `birth()` expects `YYYY-MM-DD` at the start of the value, or an object with `date` in that form (and reads back its own stored `YYYYMMDD`). Read the real value on the store before relying on it; when the shape differs the function returns nothing and `db` is not sent.
 
 **Age rule [decide].** A store that sells to families may require that nothing is sent for a customer whose birthday shows a minor. If the owner asks for it, add: when `user.birthday` (string, or object with `date`) gives an age under 18, return `{}`. Do not add a rule that returns `{}` merely because the dataLayer has not reported a user type yet: that rule discards known customers whenever GTM runs before `twilight::init`.
 
@@ -385,6 +432,10 @@ Variables it needs that the client-side skills do not create: `EA - Core - salla
 - PageView: fire the pixel tag and the Data Tag on one trigger that waits for identity with a bounded fallback — the first of `twilight::init` (when it arrives after the container loads) or DOM Ready, once per page. A PageView fired at Container Loaded usually has no customer.
 - ViewContent and Purchase: same pattern. Fire when the Salla event arrives and identity is ready; otherwise on the first of `twilight::init`, DOM Ready (ViewContent) or Window Loaded (Purchase). Fire once.
 - The pixel tag and the Data Tag always share that trigger, so they share the event ID.
+
+### 3.5 Store settings that decide coverage [decide]
+
+Email is one of the two parameters Meta weighs highest, and Salla customers sign in by phone. Salla has a customer setting that makes the email optional at registration. With it on, many customers have no email at all, and no tracking change can add one. Tell the owner what it costs in match quality and let them decide: requiring the email raises coverage and may lower sign-ups. Record the answer; do not change the setting yourself.
 
 ---
 
@@ -421,14 +472,16 @@ Build:
    | `id_fn` | `{{EA - Core - customer_fn}}` | `none` | `cookies` |
    | `id_ln` | `{{EA - Core - customer_ln}}` | `none` | `cookies` |
    | `id_ge` | `{{EA - Core - customer_ge}}` | `none` | `cookies` |
+   | `id_db` | `{{EA - Core - customer_db}}` (`YYYYMMDD`) | `none` | `cookies` |
    | `id_country` | `{{EA - Core - customer_country}}` | `none` | `cookies` |
    | `id_external_id` | `{{EA - Core - customer_external_id}}` | `none` | `cookies` |
 
    - **One phone is stored**, the digits form. The `+` form is `'+' + ph`, built when read. Never store two forms and never store a hash of the phone.
    - `id_fn` / `id_ln` can hold a 64-hex value when the only name known is the one Salla hashed on the thank-you page. That is the one exception; it is passed on as it is.
-   - City, region and postal code are added here when a source for them exists (section 6).
+   - City, region and postal code are added here when a customer source for them exists (section 6.1): rows `id_ct`, `id_st`, `id_zp` from `{{EA - Core - customer_ct}}`, `_st`, `_zp`. A location taken from request headers is never stored.
+   - The birth date is stored whenever Salla supplies it, as `id_db` in the cleaned `YYYYMMDD` form, never the raw value. It is the most sensitive of the stored keys: the conditions below apply to it first, and the age rule of section 3.3, when the owner asks for it, runs before anything is stored.
 
-2. Create one Data Variable per stored key (`EA - Core - stored_em` reading `id_em`, and so on) and a Custom JavaScript variable `EA - Core - stored_identity` that returns `{em, ph, fn, ln, ge, country, external_id}` from them. The identity variable cleans each value again when it reads it (the last block of 3.3), so nothing malformed leaves the browser.
+2. Create one Data Variable per stored key (`EA - Core - stored_em` reading `id_em`, and so on) and a Custom JavaScript variable `EA - Core - stored_identity` that returns `{em, ph, fn, ln, ge, db, country, external_id}` from them, plus `ct`, `st`, `zp` when those rows exist. The identity variable cleans each value again when it reads it (the last block of 3.3), so nothing malformed leaves the browser.
 
 3. The identity variable falls back to the stored values. On a page where the customer is unknown to Salla, the accessors therefore still return the plain email, phone and names, and **each tag formats and hashes for its own platform**:
 
@@ -448,11 +501,11 @@ Build:
 
 **What plain storage costs, and the conditions that go with it.** The `stape` cookie is readable by every script that runs on the store's pages, for up to two years, and it travels with every request to the store's domain. So:
 
-- Store only the seven keys above. Never the full name, an address line, a birth date, payment data or an order.
+- Store only the eight keys above, plus `id_ct`, `id_st`, `id_zp` when section 6.1 found a customer source for them. Never the full name, a street address, payment data or an order.
 - Every third-party script on the storefront can read it. Remove scripts the store no longer uses, and do not load unknown scripts through GTM Custom HTML.
 - The cookie is written only when the store's consent policy allows customer data to be processed (4.4).
 - Never copy the cookie's content into a dataLayer push, a URL, a GA4 parameter, a log line or a screenshot.
-- **Alternative, when a store's owner or legal reviewer refuses plain storage:** set `transformation: sha256hex` on `id_em`, `id_fn`, `id_ln` and store two phone rows, `id_ph` (digits) and `id_ph_e164` (`+` form), both hashed; map the digits hash to Meta and Snapchat and the `+` hash to TikTok and Google; TikTok and Snap pixel tags then use their hashed fields. This loses the ability to re-format later.
+- **Alternative, when a store's owner or legal reviewer refuses plain storage:** set `transformation: sha256hex` on `id_em`, `id_fn`, `id_ln`, `id_db` and store two phone rows, `id_ph` (digits) and `id_ph_e164` (`+` form), both hashed; map the digits hash to Meta and Snapchat and the `+` hash to TikTok and Google; TikTok and Snap pixel tags then use their hashed fields. This loses the ability to re-format later.
 
 ### 4.3 Layer C — server-side Event Enhancement, per platform
 
@@ -495,7 +548,7 @@ Use this whenever the value exists. Check in Preview, per store, every one of th
 | `salla.config.get('user')`, `twilight::init` `user` | `country_code`; `default_geo_location` (`lat`, `lng`) | [seen] no city or region. `country_code` is reliable only for a signed-in customer. |
 | Purchase webhook forwarded by the Stape app | shipping address: city, region, postal code, country | Not captured. Inspect the payload in server Preview before mapping. |
 
-When a field is present: add it to the identity variable output (`ct`, `st`, `zp`, `country`), send it in the Data Tag `user_data` rows `city`, `region`, `postal_code`, `country`, and store it like the other identity fields (section 4) so later events of the same customer carry it.
+The identity variable already outputs `ct`, `st`, `zp` from the Stape app's `user_data` and from the stored identity (section 3.3). When another source has a field, add that source to the variable. Then send it in the Data Tag `user_data` rows `city`, `region`, `postal_code`, `country`, and store it like the other identity fields (section 4) so later events of the same customer carry it.
 
 ### 6.2 Option 2 — from request headers, when option 1 gives nothing
 
@@ -673,10 +726,11 @@ Build the browser route first. Add the webhook route only after the checks below
 | Inspect the real webhook request in server Preview | Its shape is not documented here. Do not map fields from memory. |
 | **One order identifier on both routes** | The browser purchase uses `0.order_id` as event ID. Salla also has an order number (`reference_id`), and the Stape app can use either. Find a field in the webhook equal to the browser's event ID. If none exists, change the browser's ID to a value the webhook does carry, on every platform at once. Two different IDs count every order twice. |
 | Same event name per platform | As section 7.3. |
-| Phone | Salla sends the mobile number and its country code as separate fields in webhooks. Join them before any hashing. |
-| IP address and user agent | The request's own address is Salla's server. Use the shopper's address and user agent from the payload when present; otherwise send none. Never send the server's. |
+| Phone | Salla sends the mobile number and its country code as separate fields in webhooks: `mobile` (for example `501806978`, no code and no leading zero) and `mobile_code` (for example `+966`). Join them into one number (`966501806978`) before any formatting or hashing. A hash of `mobile` alone matches nobody. |
+| IP address and user agent | The request's own address is Salla's server, and the Data Client puts it in `ip_override` when the payload has no `ip` key. Salla's order payload carries the shopper's values under `source_details.ip` and `source_details.user-agent`: map those to the tags' IP and user-agent fields. When they are absent send none. Never send the server's. |
+| Field formats | The order payload carries values in Salla's own form: the country as a name that can be Arabic (`السعودية`), the gender as a word (`female`), the birthday as a full date and time. The server tags hash what they are given, so map each first: country → two lowercase letters (`sa`), gender → `m` / `f`, birthday → `YYYYMMDD`. An unmapped value is dropped, not sent as it is. |
 | Cookies and click IDs | The Stape app attaches the cookies it collected before checkout. Confirm `_fbp`, `_fbc`, `ttclid`, `_ttp`, `_scid`, `_scclid` in the request. |
-| Retries | Salla retries a webhook that is not acknowledged. The event ID must be identical on every retry, and the server must not send the same order twice. |
+| Retries | Salla waits about 30 seconds for a success response and then retries, up to three times about five minutes apart. Answer 2xx fast. The event ID must be identical on every retry, and the server must not send the same order twice: before the platform tags fire, look the order ID up in a server-side store (Stape Store or Firestore), stop when it is there, and write it when it is not, with a lifetime of at least 48 hours (the platforms' own deduplication window). Key the record by store, order and platform so one platform's failure does not block another's first send. |
 | Order status | Send only orders the store counts as sales. Decide unpaid bank transfers, cash on delivery and cancellations with the owner. [decide] |
 | Value | The same revenue basis as the browser route (net of tax and shipping, or paid total). [decide] |
 | Event time | The order's creation time, not the time the webhook arrived. |
@@ -738,7 +792,9 @@ Nothing in this file is done until these pass. Use GTM Preview on the web worksp
 6. Synthetic values: the SHA-256 of `customer@example.com` in each platform request equals a hash computed independently. A value is hashed exactly once.
 6a. Phone, per platform (section 3.2.1), with the test number `0500000000` entered in the store: the Meta and Snapchat requests carry the SHA-256 of `966500000000`; the TikTok and Google requests carry the SHA-256 of `+966500000000` (or the plain `+966500000000` where the platform hashes it). No request carries a hash of `0500000000`.
 6b. Guest buyer: place the test order without an account, then open the home page and a product page. Both events carry the buyer's email and phone from the stored identity, although Salla's dataLayer reports a guest.
-6c. The `stape` cookie holds only the seven `id_*` keys, as plain cleaned values, and nothing else about the customer.
+6c. The `stape` cookie holds only the eight `id_*` keys (and `id_ct`, `id_st`, `id_zp` where a customer source exists), as plain cleaned values, and nothing else about the customer. `id_db` is `YYYYMMDD`.
+6d. Local phone forms, tested on the variable with synthetic values: `0500000000` for a customer whose country is `sa` or unknown returns `966500000000`; for a customer whose country is `ae` it returns `971500000000`; for any other known country it returns nothing. `+971500000000` is kept as `971500000000` whatever the country.
+6e. `db`: a signed-in customer with a birthday sends `YYYYMMDD` and stores it as `id_db`; after sign-out the stored value is still sent; a guest who was never identified sends none.
 
 **Event ID**
 
@@ -757,4 +813,29 @@ Nothing in this file is done until these pass. Use GTM Preview on the web worksp
 
 14. Section 12 table re-checked with the build in Preview: one browser event and one server event per action per platform.
 
+**Browsers**
+
+15. Safari on iOS: after a landing with a click ID, the click cookie and the browser ID cookie still exist a week later (or have the lifetime the server set). This proves the server-set cookies, or Cookie Keeper, work under Safari's limits on script cookies.
+16. In-app browsers, where most paid social traffic lands: open the store from a link inside Instagram, TikTok and Snapchat. The click ID is captured, the pixel event and the server event both arrive with one event ID, and a test order reaches the thank-you page and fires one Purchase.
+17. An ad blocker on: the server event still arrives. With no browser twin there is nothing to deduplicate; that is correct.
+
 Then run the repo's pre-publication audit (`audit/README.md`) and stop. Publishing is the owner's.
+
+---
+
+## 15. After publishing: monitoring
+
+A build that passed section 14 can break the day Salla, a theme, an app or a template changes. Agree with the owner who checks what, and how often. [decide]
+
+| Check | Where | How often | Act when |
+|---|---|---|---|
+| Match quality per event, with email and phone coverage next to it | Meta dataset quality (Events Manager, or the Dataset Quality API); TikTok and Snap Events Manager | Weekly, and three days after any change | A score or a coverage figure drops against the last record |
+| Deduplication rate per event | The same tools | Weekly | Server events without a matching browser event rise, or the rate leaves its usual range |
+| Event volume per event: browser against server, and against the day before | The same tools; Stape logs | Daily for the first two weeks, then weekly | A count falls to zero, halves, or doubles |
+| Purchases against orders | Each platform's purchase count and value against Salla's orders for the same days, matched by order ID | Weekly | The gap leaves the range agreed with the owner |
+| Failed requests from server tags | Stape logs, or server-container logging | Weekly | A platform returns errors, or a token expired |
+| Platform diagnostics | Events Manager diagnostics on each platform | Weekly | Any new warning: IP mismatch, missing parameter, duplicate source |
+
+- Record each reading with its date. Match quality is a rolling 48-hour figure; one reading proves nothing.
+- Re-run section 14 after any change to the theme, the Salla apps, the Stape app settings, a template version or the consent setup.
+- An alert on "zero Purchase events in 24 hours" catches most silent failures. Set it where the store's tools allow it.

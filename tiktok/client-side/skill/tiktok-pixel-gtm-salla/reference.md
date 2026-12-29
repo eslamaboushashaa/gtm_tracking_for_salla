@@ -32,7 +32,7 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 | content_ids | For shopping ads verify the top-level plural key, preferably an array of catalog strings. Check the installed template output separately from nested content_id. Map missing required fields or mark shopping coverage incomplete. |
 | content_type, order_id, search_string | product for SKU or product_group for group ID, opaque order string and sanitized search text respectively. |
 
-For authorized Purchase only, a verified auto-hashing template can accept hash mode non-hashed, email from customer.email and phone from customer.phone_with_plus. Check the actual outbound hashes. For direct Events API normalize email by trimming and lowercasing and phone to international E.164 including + before hashing once. Hash an authorized stable external_id per TikTok's matching rules. Keep permitted ttclid, ttp, IP and user agent unhashed in their designated fields. Review Automatic Advanced Matching independently.
+Matching is on by default, on every event: on each event tag set hash mode non-hashed, email = `{{EA - Core - customer_em}}`, phone = `{{EA - Core - customer_phone_e164}}` (E.164 with the `+`) and external_id = `{{EA - Core - customer_external_id}}`, from the shared identity accessors (`server-side-core/foundation.md` section 3), through a verified auto-hashing template. A field the identity variable does not know stays undefined. Check the actual outbound hashes. Turn matching off only when the store owner or the consent policy forbids sending customer data. For direct Events API normalize email by trimming and lowercasing and phone to international E.164 including + before hashing once. Hash an authorized stable external_id per TikTok's matching rules. Keep permitted ttclid, ttp, IP and user agent unhashed in their designated fields. Review Automatic Advanced Matching independently.
 
 Use the same pixel, event name and string event_id on browser and server. Do not send both Purchase and CompletePayment. Verify the actual emitted name, especially for legacy templates. Check Test Events and Diagnostics for overlap and catalog matches.
 
@@ -523,6 +523,8 @@ Tell the user to diff this against TikTok Events Manager → Install Pixel → I
 ```
 On **Search** and **AddToWishlist** omit the `value` and `currency` rows — there is no monetary value to send.
 
+Every event tag also carries the matching fields, read under their real keys from the installed template (Step 3): `hash` = `non-hashed`, `email` = `{{EA - Core - customer_em}}`, `phone` = `{{EA - Core - customer_phone_e164}}`, `external_id` = `{{EA - Core - customer_external_id}}`. Build the identity variable from `server-side-core/foundation.md` section 3 first.
+
 | Tag | `event` | Trigger | `single_multi_product` | `contents` | `value` | Extra |
 |---|---|---|---|---|---|---|
 | ViewContent | `ViewContent` | `Product Viewed` | `multiple` | `{{EA - TikTok Pixel - product_contents}}` | `{{EA - Core - salla_product_price}}` | — |
@@ -592,7 +594,7 @@ IDs, template ID, which Purchase name you used and why, created vs reused, live-
 - Search a word: Search carries both `query` and `search_string`, Arabic text intact.
 - Heart a product on a category page: AddToWishlist fires with no product attached.
 - Events Manager → Test Events: Purchase value = amount paid incl. shipping; `order_id` populated.
-- Events Manager → event detail: check matching diagnostics on Purchase only when enabled.
+- Events Manager → event detail: check matching diagnostics on every event, and record email and phone coverage per event.
 - No `[TikTok Pixel] Invalid pixel ID` in the console.
 - Salla dashboard: no separate TikTok integration also enabled.
 

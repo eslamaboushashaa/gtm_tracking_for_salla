@@ -140,7 +140,7 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 | content_type, num_items | String product or product_group matching the feed, integer unit sum. Check the Pixel reference for catalog requirements per event. |
 | search_string, content_name, content_category | Optional sanitized strings. Do not invent IDs for checkout or wishlist. |
 
-Pixel matching is optional. Only for authorized Purchase, enable advancedMatching and map em and ph using the verified browser template's auto-hashing inputs. Use trimmed lowercase email and country-code phone digits. The consent placeholder requires an actual CMP mapping of the expected type. Check automatic matching separately.
+Pixel matching is on by default, on every event. Set advancedMatching true and map em, ph, fn, ln, ge, db, external_id, ct, st, zp and the template's country key from the shared identity accessors (`EA - Core - customer_*`, `server-side-core/foundation.md` section 3) through the verified browser template's auto-hashing inputs. Pass plain cleaned values: trimmed lowercase email and country-code phone digits. A field the identity variable does not know stays undefined; never fill it with a placeholder. Turn matching off only when the store owner or the consent policy forbids sending customer data. The consent placeholder requires an actual CMP mapping of the expected type. Check automatic matching separately.
 
 For website CAPI send event_name, integer Unix event_time in seconds, action_source website, a sanitized event_source_url, user_data with the actual client_user_agent and permitted match keys, and custom_data for commerce. Hash normalized em and ph once on the server if needed. Keep genuine fbp, fbc, client_ip_address and client_user_agent unhashed. Never manufacture click IDs. Pixel fourth-argument eventID (template eventId) must equal server event_id for the same event name and dataset. Meta checks the pair within 48 hours. Test deduplication in Events Manager. A browser refresh alone does not prove deduplication.
 
@@ -599,7 +599,8 @@ Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Bas
 {"type": "template", "key": "eventName",         "value": "standard"},
 {"type": "template", "key": "standardEventName", "value": "<MetaEventName>"},
 {"type": "template", "key": "consent",           "value": "{{Approved Meta consent}}"},
-{"type": "boolean",  "key": "advancedMatching",  "value": "false"},
+{"type": "boolean",  "key": "advancedMatching",  "value": "true"},
+{"type": "list", "key": "advancedMatchingList", "list": [ /* same on every tag, see below */ ]},
 {"type": "template", "key": "objectPropertiesFromVariable", "value": "false"},
 {"type": "list", "key": "objectPropertyList", "list": [ /* per tag */ ]},
 {"type": "boolean", "key": "optInMetaCAPI",     "value": "false"},
@@ -607,6 +608,8 @@ Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Bas
 {"type": "boolean", "key": "disableAutoConfig", "value": "false"},
 {"type": "boolean", "key": "disablePushState",  "value": "false"}
 ```
+
+`advancedMatchingList` is identical on all seven tags. One row per field, in the same `map` shape as an `objectPropertyList` row: `em`=`{{EA - Core - customer_em}}`, `ph`=`{{EA - Core - customer_ph}}` (digits with country code, no `+`), `fn`=`{{EA - Core - customer_fn}}`, `ln`=`{{EA - Core - customer_ln}}`, `ge`=`{{EA - Core - customer_ge}}`, `db`=`{{EA - Core - customer_db}}`, `external_id`=`{{EA - Core - customer_external_id}}`, `ct`=`{{EA - Core - customer_ct}}`, `st`=`{{EA - Core - customer_st}}`, `zp`=`{{EA - Core - customer_zp}}`, `cn`=`{{EA - Core - customer_country}}`. Read the option names from the installed template (Step 3); its country option is `cn`. The values are plain and the template hashes them. Build the identity variable and its accessors from `server-side-core/foundation.md` section 3 first; this applies to a client-side-only build too.
 
 Each `objectPropertyList` row:
 ```json

@@ -205,6 +205,7 @@ Capture a separate result for browser, server and platform for each row. Verify 
 
 ## Verify Salla cart controls and enrichment
 
+- First confirm the store's dataLayer pushes still carry what this section reads. Salla can delete the top-level keys `data`, `form_data`, `gateway`, `config`, `request` and `headers` from every push ([foundation 2.4](../server-side-core/foundation.md)). If no push on the store shows a `data` key in Preview, every check below that reads `data.cart.items` must use another source, and any variable built on that path is a FAIL.
 - Compare the last successful full `cart::details.fetched` snapshot with the successful `cart::item.updated` or `cart::item.deleted` response under `data.cart.items`. Verify this shape on the current store. A `cart::updated` mirror may already contain the **new** state before the success event. Using it as the baseline would hide the change. Match the same cart and stable line ID including options. Avoid precision loss on long IDs.
 - Check whether a product-page intent visible in Preview can actually be read by the variable at run time. If unavailable, compare the successful line's post-add quantity with the last confirmed quantity for the same line. Verify two independent single adds and a multi-unit add. Track missing adds as failures even when no duplicates appear.
 - For [Stape Enricher](https://stape.io/helpdesk/documentation/enricher-power-up), compare the same browser request, server inbound request and outbound GA4 payload. Check automatic mode, consent and both ordinary and `enricher_` fields. Inspect batched bodies as well as query strings. A GTM exclusion on an unrelated key cannot establish privacy. A power-up change may affect the live server immediately. Get approval before changing it.
@@ -310,3 +311,5 @@ When the store has a server container, also run the verification list in [`serve
 2. **Event ID**: the browser request and the server request of the same action carry the same ID and the platform's same event name, and the platform's own tool shows the pair as deduplicated.
 3. **One source**: one browser event and one server event per action per platform. No native Salla integration, Meta-enabled Conversions API, second GTM load or theme script on the same ID.
 4. **Purchase**: one per order on every route, same order identifier on the browser route and the webhook route, value on the agreed basis.
+
+Also required before sign-off: the browser checks of foundation section 14 (Safari on iOS, the Instagram, TikTok and Snapchat in-app browsers, an ad blocker), and a named owner and schedule for the monitoring of foundation section 15. An audit that stops at publication has not checked that the build keeps working.

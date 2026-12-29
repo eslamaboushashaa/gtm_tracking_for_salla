@@ -20,7 +20,7 @@ Every platform folder has the same layout:
   server-side/   server tags: a paste-and-run prompt and a Claude Code skill
 ```
 
-Each prompt is one self-contained file for any LLM agent (Claude, ChatGPT, Codex, a local model). Each skill is the same workflow split into `SKILL.md` and `reference.md`. Server-side skills also carry `foundation.md`, a copy of [`server-side-core/foundation.md`](server-side-core/foundation.md).
+Each prompt is one self-contained file for any LLM agent (Claude, ChatGPT, Codex, a local model). Each skill is the same workflow split into `SKILL.md` and `reference.md`. Server-side skills also carry `foundation.md`, a copy of [`server-side-core/foundation.md`](server-side-core/foundation.md). Edit only that file, then run `python3 scripts/sync-foundation.py` to rewrite the copies in the skills and prompts (`--check` reports a copy that differs).
 
 ## How they fit together
 
