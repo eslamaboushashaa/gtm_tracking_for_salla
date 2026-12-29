@@ -57,7 +57,8 @@ The client-side Snapchat skill must be built first. This skill then changes it a
 5. **Permitted matching data on each eligible event**: email, phone, first and last name, `external_id`, location, IP and user agent.
 6. Never fabricate a click ID. Never send a guest token as `external_id`.
 7. The access token lives only in the server Constant `EA - Snap CAPI - access_token`, typed by the owner.
-8. Reuse before creating; every entity gets a folder and a `notes` value.
+8. **Stape template: map server data and user data by hand, automap off** (foundation 9.5). Event time, IP, user agent, `sc_click_id` and `sc_cookie1` are then required rows.
+9. Reuse before creating; every entity gets a folder and a `notes` value.
 
 ## Report
 
@@ -380,10 +381,12 @@ notSetClickIdCookie  = false
 notSetBrowserIdCookie= false
 validate             = false                     # test mode: on only while testing
 adStorageConsent     = optional                  # required when the store's policy says so [decide]
+autoMapServerData    = false                     # manual mapping, foundation 9.5
 serverDataList:
   event_id         = {{EA - ED - event_id}}
-  event_time       = {{EA - ED - event_time}}
-  event_source_url = {{EA - ED - page_location}}
+  event_time       = {{EA - Field - event_time}}
+  event_source_url = {{EA - Field - event_source_url}}
+autoMapUserData      = false
 userDataList:
   em          = {{EA - ED - email_address}}
   ph          = {{EA - ED - phone_digits}}  # verified international digits, strip + before manual mapping
@@ -394,6 +397,10 @@ userDataList:
   zp          = {{EA - Loc - postal_code}}
   country     = {{EA - Loc - country}}
   external_id = {{EA - ED - user_id}}
+  client_ip_address = {{EA - Field - client_ip}}
+  client_user_agent = {{EA - ED - user_agent}}
+  sc_click_id = {{EA - Field - sc_click_id}}
+  sc_cookie1  = {{EA - Field - sc_cookie1}}
 customDataList:                                  # per event
   currency, value, content_ids, contents, content_category, num_items, search_string
 ```
@@ -428,6 +435,8 @@ customDataParameters:  as above
 |---|---|
 | Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values (the stored identity is plain too, foundation 4.2). |
 | `external_id` | Snapchat's own template hashes it only when it takes `user_id` from Event Data automatically. A table row named `external_id` is sent as given. With that template, **leave the row out** and let it read `user_id`, or pre-hash the value. |
+| Gender | The Stape template's user-data table has no gender option, so with manual mapping gender is not sent. |
+| Event time | In the Stape template, with automapping off and no `event_time` row, the event has no time. |
 | Phone | The automatic path removes the first `+`, hyphens, spaces and brackets. A table row `ph` is not cleaned: give it digits with country code. |
 | Click ID | Read from the page URL, then the `_scclid` cookie; written to `_scclid` for one year. |
 | `_scid` | Read from the cookie; generated and set for one year when missing. |
@@ -435,7 +444,7 @@ customDataParameters:  as above
 | Order ID | `custom_data.order_id` from Event Data `transaction_id`, else `order_id`. |
 | Persistence | The template stores nothing. Returning-customer identity comes from the foundation's storage layers A and B (section 4). |
 
-**Do not add `sc_click_id` or `sc_cookie1` rows** unless Preview shows the tag failed to find them. If a row is needed, `sc_click_id` reads the `_scclid` cookie or the `ScCid` URL parameter, and `sc_cookie1` reads `_scid`. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
+**`sc_click_id` and `sc_cookie1` rows.** With automapping off in the Stape template both rows are required, bound to `EA - Field - sc_click_id` (the `ScCid` URL parameter, else the `_scclid` cookie) and `EA - Field - sc_cookie1` (the `_scid` cookie). With Snapchat's own template leave them out unless Preview shows the tag failed to find them. Never bind one to the other's source. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
 
 ## Snapchat checks (in addition to foundation section 14)
 
@@ -454,6 +463,7 @@ customDataParameters:  as above
 | Mistake | What actually happens |
 |---|---|
 | `client_dedup_id` inside `additional_init_data` | The event has no dedup ID; browser and server events are both counted. |
+| Automapping switched off, event time, IP, user agent, `sc_click_id` or `sc_cookie1` row forgotten | The field is missing from every event; nothing fills it in. |
 | `sc_click_id` mapped to `_scid` | Click attribution is lost on every event. |
 | Plain and hashed email both filled from different sources | Conflicting identities on one event. |
 | A hasher variable without trim and lowercase, passed to the tag | Wrong hash; the tag keeps any 64-hex value. |
@@ -929,7 +939,7 @@ function() {
 
 | Platform | Browser tag field | Web → server | Server tag field |
 |---|---|---|---|
-| Meta | Meta Pixel template `eventId` | Data Tag `custom_data` row `event_id` | Facebook Conversion API `serverEventDataList` row `event_id` (or automap from Event Data `event_id`) |
+| Meta | Meta Pixel template `eventId` | Data Tag `custom_data` row `event_id` | Facebook Conversion API `serverEventDataList` row `event_id` |
 | TikTok | TikTok Pixel template `event_id` (De-duplication) | same row | TikTok Events API `eventId` |
 | Snapchat | Snap Pixel template `client_dedup_id` — the direct field, never `additional_init_data` | same row | Snap Conversions API `serverParameters` row `event_id` |
 | GA4 | not applicable: one hit, forwarded by the server | — | — |
@@ -957,7 +967,7 @@ All three ad platforms receive the **same** ID for one action. One Data Tag row 
 
 - **The page URL sent to the server must keep the click ID.** If the build cleans URLs of personal data, the allow-list must keep `fbclid`, `ttclid`, `sccid` (match without regard to case), `gclid`, `gbraid`, `wbraid`, `dclid`, `msclkid` and the `utm_*` parameters.
 - Check permitted cookies on the incoming request and resolve domain and path issues before enabling any fallback. Prefer a narrow allowlist. `add_common_cookie` can include unrelated platform values and cannot read HttpOnly cookies.
-- **Never write a click ID or browser ID into a tag's user-data table from a variable that can be empty.** In the Stape Facebook tag an empty `fbc` or `fbp` row removes the value the tag built itself. Let the tags read them.
+- **Never write a click ID or browser ID into a tag's user-data table from a variable that can be empty.** In the Stape Facebook tag an empty row removes the value the tag built itself. Bind click ID and browser ID rows to the `EA - Field - *` variables of section 9.5, which look in every place the tag looks. `fbc`, `ttclid` and `sc_click_id` stay empty only for a visitor who has no click ID.
 - **Never fabricate a click ID.** A visitor who did not come from an ad has none. Coverage below 100% is correct.
 - **Snapchat:** `sc_click_id` is the click ID (`ScCid` / `_scclid`). `sc_cookie1` is `_scid`. They are different values; do not map one to the other.
 - A server-set cookie lives its full lifetime in Safari only when the tagging server shares the store's IP range or the store uses Stape's Custom Loader with Cookie Keeper. Check `window.stapeGtm.cookie_keeper`.
@@ -1041,13 +1051,123 @@ What it does [template code]: claims `/data`; writes `_dcid` (client ID, two yea
 
 - Event Data variables named `EA - ED - <key>` for every row the Data Tag sends: `event_id`, `event_time`, `page_location`, `page_referrer`, `email_address`, `phone_number`, `first_name`, `last_name`, `gender`, `db`, `city`, `region`, `postal_code`, `country`, `user_id`, `transaction_id`, `value`, `currency` and the commerce keys.
 - Use one Data Client trigger per normalized action. Require verified destination permission before fan-out. For Purchase require a validated nonempty order string with the store-approved format, nonnegative finite value and confirmed three-letter currency. Restrict each route to the intended store and purpose.
-- IP address and user agent: server tags read `ip_override` and `user_agent` from Event Data. Confirm in server Preview that `ip_override` is the visitor's address and not a proxy's. When the store sits behind a CDN, the real address may be in a forwarding header.
+- IP address and user agent: map them by hand in every ad-platform tag, from `EA - Field - client_ip` (Event Data `ip_override`) and `EA - ED - user_agent`. Confirm in server Preview that `ip_override` is the visitor's address and not a proxy's. When the store sits behind a CDN, the real address may be in a forwarding header.
 
 Define `EA - ED - phone_digits` as the validated international phone without the leading plus. Define `EA - Loc - city`, `region`, `postal_code` and `country` from verified fields only. Resolve formats separately per platform.
 
 ### 9.4 Transformations
 
-An "Exclude parameters" transformation that removes customer keys from Event Data before a tag reads them is a privacy guard for tags that must not receive them (GA4). **Do not apply one to an ad-platform tag in a way that removes the fields that tag is supposed to send.** A transformation that strips `user_data`, `city`, `state`, `region`, `zip` or `postal_code` from the Meta tags leaves automapping and Event Enhancement with nothing to work on.
+An "Exclude parameters" transformation that removes customer keys from Event Data before a tag reads them is a privacy guard for tags that must not receive them (GA4). **Do not apply one to an ad-platform tag in a way that removes the fields that tag is supposed to send.** A transformation that strips `user_data`, `city`, `state`, `region`, `zip` or `postal_code` from the Meta tags leaves the manual rows and Event Enhancement with nothing to work on.
+
+### 9.5 Manual mapping — automap off in the Meta, TikTok and Snapchat server tags
+
+**Turn automapping off for event data and user data, and map every field as a row.** The rows show exactly what leaves the container, and a template update or an unexpected Event Data key cannot change it silently.
+
+| Tag | Switches set to false | What must then be a row or field |
+|---|---|---|
+| Stape Facebook Conversion API | `autoMapServerEventData`, `autoMapUserData`, `autoMapCustomData` | event ID, event time, page URL, referrer; identity, location, IP, user agent, `fbc`, `fbp` |
+| Stape TikTok Events API | `autoMapCommonEventData`, `autoMapPageData`, `autoMapUserData` | `eventId`, `eventTime`, `pageLocation`, `pageReferrer`; identity, location, `ip`, `user_agent`, `ttclid`, `ttp` |
+| Stape Snapchat Conversion API | `autoMapServerData`, `autoMapUserData` | event ID, event time, page URL; identity, location, IP, user agent, `sc_click_id`, `sc_cookie1` |
+
+With automapping off nothing is filled in for you. A forgotten row is a missing field, and in the TikTok and Snapchat tags a missing event time row means an event without a time. Read the switch names in the installed template version first.
+
+**Technical fields: one variable template, `EA - Manual Field`.** Create a server variable template with one drop-down parameter `field` and the code below. Permissions: read all Event Data; read the cookies `_fbc`, `_fbp`, `ttclid`, `_ttp`, `_scclid`, `_scid`; read the request header `referer`. Then create `EA - Field - event_time`, `event_source_url`, `client_ip`, `fbc`, `fbp`, `ttclid`, `ttp`, `sc_click_id` and `sc_cookie1`.
+
+```js
+const computeEffectiveTldPlusOne = require('computeEffectiveTldPlusOne');
+const decodeUriComponent = require('decodeUriComponent');
+const getAllEventData = require('getAllEventData');
+const getCookieValues = require('getCookieValues');
+const getRequestHeader = require('getRequestHeader');
+const getTimestampMillis = require('getTimestampMillis');
+const getType = require('getType');
+const makeInteger = require('makeInteger');
+const makeString = require('makeString');
+const Math = require('Math');
+const parseUrl = require('parseUrl');
+const sha256Sync = require('sha256Sync');
+
+const ev = getAllEventData();
+const common = getType(ev.common_cookie) === 'object' ? ev.common_cookie : {};
+const now = getTimestampMillis();
+
+function clean(v) {
+  const t = getType(v);
+  if (t !== 'string' && t !== 'number') return '';
+  const s = makeString(v).trim();
+  return s === 'undefined' || s === 'null' ? '' : s;
+}
+function cookie(name) {
+  return clean(getCookieValues(name)[0]) || clean(common[name]);
+}
+const url = clean(ev.page_location) || clean(getRequestHeader('referer'));
+function query(name) {
+  const parsed = url ? parseUrl(url) : undefined;
+  const v = parsed && parsed.searchParams ? parsed.searchParams[name] : undefined;
+  const s = clean(getType(v) === 'array' ? v[0] : v);
+  return s ? clean(decodeUriComponent(s)) || s : '';
+}
+// One new browser ID per request: every tag and every read in this request gets the same one.
+function seed(label) {
+  return sha256Sync([label, clean(ev.client_id), clean(ev.event_id), clean(ev.timestamp), clean(ev.ip_override), clean(ev.user_agent)].join('|'), {outputEncoding: 'hex'});
+}
+function second() {
+  const ts = makeInteger(clean(ev.timestamp) || 0);
+  return ts > 1000000000 && ts < 100000000000 ? ts : Math.floor(now / 1000);
+}
+
+const field = data.field;
+
+if (field === 'event_time') {
+  // The browser's time, unless its clock is wrong: platforms reject future and old events.
+  const sent = makeInteger(clean(ev.event_time) || 0);
+  const server = Math.floor(now / 1000);
+  return sent > server - 86400 && sent <= server + 60 ? sent : server;
+}
+
+if (field === 'event_source_url') return url || undefined;
+
+if (field === 'client_ip') return clean(ev.ip_override).split(' ').join('').split(',')[0] || undefined;
+
+if (field === 'fbc') {
+  const stored = cookie('_fbc') || clean(ev._fbc) || clean(ev.fbc);
+  const click = query('fbclid');
+  if (!click) return stored || undefined;
+  const parts = stored.split('.');
+  if (stored && parts[parts.length - 1] === click) return stored;
+  return 'fb.' + (computeEffectiveTldPlusOne(url).split('.').length - 1) + '.' + second() * 1000 + '.' + click;
+}
+
+if (field === 'fbp') {
+  const stored = cookie('_fbp') || clean(ev._fbp) || clean(ev.fbp);
+  if (stored) return stored;
+  const hex = seed('fbp');
+  let digits = '';
+  for (let i = 0; i < 9; i++) digits += '0123456789abcdef'.indexOf(hex.charAt(i)) % 10;
+  return 'fb.' + (url ? computeEffectiveTldPlusOne(url).split('.').length - 1 : 1) + '.' + second() * 1000 + '.1' + digits;
+}
+
+if (field === 'ttclid') return query('ttclid') || cookie('ttclid') || clean(ev.ttclid) || undefined;
+
+if (field === 'ttp') return cookie('_ttp') || clean(ev._ttp) || clean(ev.ttp) || seed('ttp').substring(0, 27);
+
+if (field === 'sc_click_id') return query('ScCid') || cookie('_scclid') || clean(ev.click_id) || clean(ev._scclid) || clean(ev.scclid) || undefined;
+
+if (field === 'sc_cookie1') {
+  const stored = cookie('_scid') || clean(ev._scid) || clean(ev.scid);
+  if (stored) return stored;
+  const h = seed('scid');
+  return [h.substring(0, 8), h.substring(8, 12), '4' + h.substring(13, 16), 'a' + h.substring(17, 20), h.substring(20, 32)].join('-');
+}
+
+return undefined;
+```
+
+**One new browser ID per request.** For a visitor without `_fbp` or `_ttp`, the row and the cookie the tag writes must hold the same new ID. Add an "Augment event" transformation that sets `_fbp` = `{{EA - Field - fbp}}` and `_ttp` = `{{EA - Field - ttp}}`, for all tags except the Google tags.
+
+**Empty rows.** The TikTok and Snapchat tags skip an empty row. The Facebook tag does not: an empty identity row erases what Event Enhancement restored. Its identity rows need the `EA - Meta User - *` variables of the Meta reference.
+
+**Check** in server Preview, for each platform, on a signed-in visit, a later signed-out visit and a first visit with a test click ID: compare the outgoing request with the one automapping sent before. Same fields, same hashes, and new browser IDs equal to the cookies in the response.
 
 ---
 

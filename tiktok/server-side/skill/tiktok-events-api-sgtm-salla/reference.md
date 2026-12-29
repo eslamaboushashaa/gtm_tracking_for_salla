@@ -55,14 +55,17 @@ eventSource      = web
 pixelId          = {{EA - TikTok EAPI - pixel_id}}
 accessToken      = {{EA - TikTok EAPI - access_token}}
 generateTtp      = true
+autoMapCommonEventData = false                # manual mapping, foundation 9.5
 eventId          = {{EA - ED - event_id}}
-eventTime        = {{EA - ED - event_time}}
-pageLocation     = {{EA - ED - page_location}}
+eventTime        = {{EA - Field - event_time}}
+autoMapPageData  = false
+pageLocation     = {{EA - Field - event_source_url}}
 pageReferrer     = {{EA - ED - page_referrer}}
 limitedDataUse   = false
 adStorageConsent = optional                   # required when the store's policy says so [decide]
 enableEventEnhancement = true    # stores the hashed user data in _gtmeec-tt and fills later events that lack it
 useOptimisticScenario = false
+autoMapUserData  = false
 userDataList:
   email       = {{EA - ED - email_address}}
   phone       = {{EA - ED - phone_number}}     # E.164 with "+"
@@ -73,6 +76,10 @@ userDataList:
   state       = {{EA - Loc - region}}          # plain text
   country     = {{EA - Loc - country}}         # plain text
   zip_code    = {{EA - Loc - postal_code}}
+  ip          = {{EA - Field - client_ip}}
+  user_agent  = {{EA - ED - user_agent}}
+  ttclid      = {{EA - Field - ttclid}}
+  ttp         = {{EA - Field - ttp}}
 customDataList:                                # per event
   currency     = {{EA - ED - currency}}
   value        = {{EA - ED - value}}
@@ -103,9 +110,9 @@ customDataList:                                # per event
 | `ttclid` | A `ttclid` in the URL wins, then the `ttclid` cookie, `common_cookie.ttclid`, Event Data. Sets the `ttclid` cookie for 30 days. |
 | `_ttp` | Cookie, `common_cookie._ttp`, Event Data, else generated when `generateTtp` is on. Sets `_ttp` for about 13 months. |
 | Table rows | Applied only when the value is not empty. An empty row does not erase the automatic value, so explicit rows are safe here. |
-| Automatic data | Reads email, phone, names, city, region, country, `user_id`, IP, user agent, items, value and currency from Event Data without rows. |
-| Event ID | `eventId`, else Event Data `event_id`, else `transaction_id`. |
-| Event time | `eventTime`, else `event_time`, else now, in seconds. |
+| Automatic data | Only while the automap switches are on: reads email, phone, names, city, region, country, `user_id`, IP, user agent, items, value and currency from Event Data without rows. This build turns it off for event, page and user data and maps every field. |
+| Event ID | `eventId`; with automapping on, else Event Data `event_id`, else `transaction_id`. |
+| Event time | `eventTime`; with automapping on, else `event_time`, else now, in seconds. **With automapping off and no `eventTime`, the event has no time.** |
 | Persistence | Stape stape_2_1_3 supports `enableEventEnhancement`. Its UI defaults to enabled. When active it can read and set `_gtmeec-tt` (HttpOnly, up to 90 days) and fill missing fields from previous events. Inspect the installed version and saved setting. |
 
 [Stape setting](https://github.com/stape-io/tiktok-tag/blob/113d163b4b7a0b2a8825c0078befe6e7acc318c5/template.tpl#L285-L290) · [Recovery code](https://github.com/stape-io/tiktok-tag/blob/113d163b4b7a0b2a8825c0078befe6e7acc318c5/template.tpl#L1419-L1464). Test A → logout → confirmed A, then an unknown visitor and B without a phone. Block unbound restoration and invalidate stale records server-side. Verify ttclid, ttp, IP and UA at the destination. Never substitute a webhook sender's address.
@@ -126,6 +133,7 @@ customDataList:                                # per event
 
 | Mistake | What actually happens |
 |---|---|
+| Automapping switched off, `eventTime`, `ip`, `user_agent`, `ttclid` or `ttp` forgotten | The field is missing from every event; nothing fills it in. |
 | Hashing city, state or country | Sent as hashes where text is expected. |
 | A hasher variable without trim and lowercase, passed to the tag | Wrong hash; the tag keeps any 64-hex value. Pass plain values. |
 | Phone without `+` and country code | Hash matches nothing. |

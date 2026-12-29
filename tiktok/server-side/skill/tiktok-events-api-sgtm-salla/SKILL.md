@@ -61,7 +61,8 @@ The client-side TikTok skill must be built first. This skill then changes it as 
 4. **`city`, `state` and `country` are sent as plain text.** This template does not hash them; a hash there is garbage.
 5. Never fabricate `ttclid`. Never send a guest token as `external_id`.
 6. The access token lives only in the server Constant `EA - TikTok EAPI - access_token`, typed by the owner.
-7. Reuse before creating; every entity gets a folder and a `notes` value.
+7. **Map common event data, page data and user data by hand, automap off** (foundation 9.5). `eventTime`, `ip`, `user_agent`, `ttclid` and `ttp` are then required rows.
+8. Reuse before creating; every entity gets a folder and a `notes` value.
 
 ## Report
 

@@ -52,10 +52,12 @@ notSetClickIdCookie  = false
 notSetBrowserIdCookie= false
 validate             = false                     # test mode: on only while testing
 adStorageConsent     = optional                  # required when the store's policy says so [decide]
+autoMapServerData    = false                     # manual mapping, foundation 9.5
 serverDataList:
   event_id         = {{EA - ED - event_id}}
-  event_time       = {{EA - ED - event_time}}
-  event_source_url = {{EA - ED - page_location}}
+  event_time       = {{EA - Field - event_time}}
+  event_source_url = {{EA - Field - event_source_url}}
+autoMapUserData      = false
 userDataList:
   em          = {{EA - ED - email_address}}
   ph          = {{EA - ED - phone_digits}}  # verified international digits, strip + before manual mapping
@@ -66,6 +68,10 @@ userDataList:
   zp          = {{EA - Loc - postal_code}}
   country     = {{EA - Loc - country}}
   external_id = {{EA - ED - user_id}}
+  client_ip_address = {{EA - Field - client_ip}}
+  client_user_agent = {{EA - ED - user_agent}}
+  sc_click_id = {{EA - Field - sc_click_id}}
+  sc_cookie1  = {{EA - Field - sc_cookie1}}
 customDataList:                                  # per event
   currency, value, content_ids, contents, content_category, num_items, search_string
 ```
@@ -100,6 +106,8 @@ customDataParameters:  as above
 |---|---|
 | Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values (the stored identity is plain too, foundation 4.2). |
 | `external_id` | Snapchat's own template hashes it only when it takes `user_id` from Event Data automatically. A table row named `external_id` is sent as given. With that template, **leave the row out** and let it read `user_id`, or pre-hash the value. |
+| Gender | The Stape template's user-data table has no gender option, so with manual mapping gender is not sent. |
+| Event time | In the Stape template, with automapping off and no `event_time` row, the event has no time. |
 | Phone | The automatic path removes the first `+`, hyphens, spaces and brackets. A table row `ph` is not cleaned: give it digits with country code. |
 | Click ID | Read from the page URL, then the `_scclid` cookie; written to `_scclid` for one year. |
 | `_scid` | Read from the cookie; generated and set for one year when missing. |
@@ -107,7 +115,7 @@ customDataParameters:  as above
 | Order ID | `custom_data.order_id` from Event Data `transaction_id`, else `order_id`. |
 | Persistence | The template stores nothing. Returning-customer identity comes from the foundation's storage layers A and B (section 4). |
 
-**Do not add `sc_click_id` or `sc_cookie1` rows** unless Preview shows the tag failed to find them. If a row is needed, `sc_click_id` reads the `_scclid` cookie or the `ScCid` URL parameter, and `sc_cookie1` reads `_scid`. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
+**`sc_click_id` and `sc_cookie1` rows.** With automapping off in the Stape template both rows are required, bound to `EA - Field - sc_click_id` (the `ScCid` URL parameter, else the `_scclid` cookie) and `EA - Field - sc_cookie1` (the `_scid` cookie). With Snapchat's own template leave them out unless Preview shows the tag failed to find them. Never bind one to the other's source. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
 
 ## Snapchat checks (in addition to foundation section 14)
 
@@ -126,6 +134,7 @@ customDataParameters:  as above
 | Mistake | What actually happens |
 |---|---|
 | `client_dedup_id` inside `additional_init_data` | The event has no dedup ID; browser and server events are both counted. |
+| Automapping switched off, event time, IP, user agent, `sc_click_id` or `sc_cookie1` row forgotten | The field is missing from every event; nothing fills it in. |
 | `sc_click_id` mapped to `_scid` | Click attribution is lost on every event. |
 | Plain and hashed email both filled from different sources | Conflicting identities on one event. |
 | A hasher variable without trim and lowercase, passed to the tag | Wrong hash; the tag keeps any 64-hex value. |

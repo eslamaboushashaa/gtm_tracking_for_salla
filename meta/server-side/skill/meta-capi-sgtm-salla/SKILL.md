@@ -58,8 +58,8 @@ The client-side Meta skill must be built first. This skill then changes it as th
 1. **Never publish and never create a container version.**
 2. **Same event name and same event ID** on the Pixel tag and the Conversions API tag of each event. Purchase uses the order ID.
 3. **Matching is on by default** on every event. Stored identity and Event Enhancement stay on (foundation section 4).
-4. **No row in the tag's user-data table may resolve to an empty value.** In this template an empty row erases the value the tag found or restored by itself.
-5. **No `fbc` or `fbp` rows.** The tag reads and builds them.
+4. **Map server event data and user data by hand, automap off, and never bind an identity row to a variable that ignores the stored value.** In this template an empty row erases what Event Enhancement restored. Use the `EA - Meta User - *` and `EA - Field - *` variables (reference; foundation 9.5).
+5. **`fbc` and `fbp` rows use `EA - Field - fbc` and `EA - Field - fbp` only.** With automap off they are required; bound to a plain cookie variable they erase the value on a first visit.
 6. **Never fabricate `fbc`, never send a guest token as `external_id`, never send a hash of an empty string.**
 7. The access token lives only in the server Constant `EA - Meta CAPI - access_token`, typed by the owner. Never print, log or commit it.
 8. Reuse before creating; never rename, edit or delete anything that already existed without saying so in the report.

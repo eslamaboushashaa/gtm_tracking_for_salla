@@ -53,8 +53,8 @@ The client-side Meta skill must be built first. This skill then changes it as th
 1. **Never publish and never create a container version.**
 2. **Same event name and same event ID** on the Pixel tag and the Conversions API tag of each event. Purchase uses the order ID.
 3. **Matching is on by default** on every event. Stored identity and Event Enhancement stay on (foundation section 4).
-4. **No row in the tag's user-data table may resolve to an empty value.** In this template an empty row erases the value the tag found or restored by itself.
-5. **No `fbc` or `fbp` rows.** The tag reads and builds them.
+4. **Map server event data and user data by hand, automap off, and never bind an identity row to a variable that ignores the stored value.** In this template an empty row erases what Event Enhancement restored. Use the `EA - Meta User - *` and `EA - Field - *` variables (reference; foundation 9.5).
+5. **`fbc` and `fbp` rows use `EA - Field - fbc` and `EA - Field - fbp` only.** With automap off they are required; bound to a plain cookie variable they erase the value on a first visit.
 6. **Never fabricate `fbc`, never send a guest token as `external_id`, never send a hash of an empty string.**
 7. The access token lives only in the server Constant `EA - Meta CAPI - access_token`, typed by the owner. Never print, log or commit it.
 8. Reuse before creating; never rename, edit or delete anything that already existed without saying so in the report.
@@ -411,15 +411,31 @@ Tag type: read from the installed Facebook Conversion API template (seen as `cvt
   "overrideCookieDomain": "false",
   "enableEventEnhancement": true,
   "useOptimisticScenario": false,
-  "autoMapServerEventData": true,
+  "autoMapServerEventData": false,
   "serverEventDataList": [
     {"name": "event_id",         "value": "{{EA - ED - event_id}}"},
-    {"name": "event_time",       "value": "{{EA - ED - event_time}}"},
-    {"name": "event_source_url", "value": "{{EA - ED - page_location}}"},
+    {"name": "event_time",       "value": "{{EA - Field - event_time}}"},
+    {"name": "event_source_url", "value": "{{EA - Field - event_source_url}}"},
     {"name": "referrer_url",     "value": "{{EA - ED - page_referrer}}"}
   ],
-  "autoMapUserData": true,
-  "userDataList": [],
+  "autoMapUserData": false,
+  "userDataList": [
+    {"name": "em",                "value": "{{EA - Meta User - em}}"},
+    {"name": "ph",                "value": "{{EA - Meta User - ph}}"},
+    {"name": "fn",                "value": "{{EA - Meta User - fn}}"},
+    {"name": "ln",                "value": "{{EA - Meta User - ln}}"},
+    {"name": "ge",                "value": "{{EA - Meta User - ge}}"},
+    {"name": "db",                "value": "{{EA - Meta User - db}}"},
+    {"name": "external_id",       "value": "{{EA - Meta User - external_id}}"},
+    {"name": "ct",                "value": "{{EA - Meta User - ct}}"},
+    {"name": "st",                "value": "{{EA - Meta User - st}}"},
+    {"name": "zp",                "value": "{{EA - Meta User - zp}}"},
+    {"name": "country",           "value": "{{EA - Meta User - country}}"},
+    {"name": "client_ip_address", "value": "{{EA - Field - client_ip}}"},
+    {"name": "client_user_agent", "value": "{{EA - ED - user_agent}}"},
+    {"name": "fbc",               "value": "{{EA - Field - fbc}}"},
+    {"name": "fbp",               "value": "{{EA - Field - fbp}}"}
+  ],
   "autoMapCustomData": false,
   "customDataList": [],
   "adStorageConsent": "optional",
@@ -441,8 +457,9 @@ Each row is `{"name": "<key>", "value": "{{EA - ED - <key>}}"}`.
 
 Settings explained:
 
+- **All three automap switches are false.** Every field is a visible row (foundation 9.5).
 - `useHttpOnlyCookie: false` — the Pixel must still read `_fbp` and `_fbc`. Setting it true hides them from the browser pixel.
-- `event_time` uses the original occurrence time in Unix seconds. Preserve it across retries.
+- `event_time` uses the original occurrence time in Unix seconds. `EA - Field - event_time` replaces it with the server time only when the browser clock is wrong. Preserve it across retries.
 - Verify boolean permission separately. Check actual client and server handling before any identity read or forwarding.
 - `testId` — set a test event code only while testing and remove it before handing over. Meta counts test events.
 
@@ -454,23 +471,64 @@ Settings explained:
 | `_fbp` | Read from the cookie, else generated when `generateFbp` is true. |
 | Cookies | `_fbc` and `_fbp` are re-written on every event: 90 days, path `/`, SameSite Lax, Secure, domain auto. |
 | Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; the stored identity of foundation 4.2 is plain too. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
-| IP and user agent | Automapped from Event Data `ip_override` and `user_agent`. |
-| Event ID | Automapped from `event_id`, else `transaction_id`. |
+| IP and user agent | Only with automapping on, from Event Data `ip_override` and `user_agent`. This build maps them as rows. |
+| Event ID | Only with automapping on, from `event_id`, else `transaction_id`. This build maps it as a row. |
 | Event Enhancement | Stores the hashed user data in `_gtmeec` (HttpOnly, 90 days) and reuses it on later events. |
-| Priority | Rows in `userDataList`, `customDataList` and `serverEventDataList` override automapped values. |
+| Priority | Automapping, then Event Enhancement, then the rows of the tables, then hashing, then the `_gtmeec` cookie is re-written. A row replaces the earlier value **even when the row is empty**. |
 
 ### User data — the part that decides the score
 
 Three things must be true together [design, from the template code]:
 
 1. **`enableEventEnhancement` is true** on all seven tags.
-2. **The user-data table has no row that can be empty.** In this template version the enhancement step runs first and the table is applied after it; a row whose variable is empty writes an empty value over what enhancement restored, and the cookie is then re-written without it. A table of `em`, `ph`, `fn`, `ln` bound to Event Data variables defeats enhancement on every anonymous page view. The same applies to `fbc` and `fbp` rows.
-3. **No transformation strips the fields automapping reads.** With automapping on and no table rows, the tag takes identity from the `user_data` object the Data Client builds (`email_address`, `phone_number`, names, city, region, postal code, country) and `external_id` from `user_id`. An "Exclude parameters" transformation removing `user_data` from these tags leaves nothing to map.
+2. **Every identity row falls back to the stored value.** The enhancement step runs first and the table is applied after it. A row bound to a plain Event Data variable writes an empty value over what enhancement restored on every anonymous page view, and the cookie is then re-written without it. Bind identity rows to the `EA - Meta User - *` variables below, never to `EA - ED - *`.
+3. **No transformation strips the fields the rows read.** An "Exclude parameters" transformation removing `email_address`, `phone_number`, the names or `user_id` from these tags leaves nothing to map.
 
-So:
+**The variable template `EA - Meta Identity`.** Parameters: `key` (drop-down with the row names `em` … `country`, `external_id`), `value` (text), `externalId` (text). Permissions: read the cookie `_gtmeec`; read the Event Data key `common_cookie`. It returns the event's own value. When that is empty it returns the hash Event Enhancement stored, unless the event names a different customer:
 
-- Leave `userDataList` empty of identity rows and let automapping work, **or** bind each row to a variable that always returns a value.
-- For fields automapping does not pick up in the installed version (check `ge`, `db`, `external_id`, `country`, `ct`, `st`, `zp` in server Preview's outgoing request), add a row only with a variable that returns the Event Data value and, when that is empty, the verified same-person value. If it can still be empty, test what the tag does with an empty row for that field before leaving it in.
+```js
+const fromBase64 = require('fromBase64');
+const getCookieValues = require('getCookieValues');
+const getEventData = require('getEventData');
+const getType = require('getType');
+const JSON = require('JSON');
+const makeString = require('makeString');
+const sha256Sync = require('sha256Sync');
+
+function clean(v) {
+  const t = getType(v);
+  if (t !== 'string' && t !== 'number') return '';
+  const s = makeString(v).trim();
+  return s === 'undefined' || s === 'null' ? '' : s;
+}
+
+const value = clean(data.value);
+if (value) return value;
+
+const encoded = getCookieValues('_gtmeec')[0] || (getEventData('common_cookie') || {})._gtmeec;
+if (!encoded) return undefined;
+const stored = JSON.parse(fromBase64(encoded) || '');
+if (getType(stored) !== 'object') return undefined;
+
+const id = clean(data.externalId).toLowerCase();
+const storedId = clean(stored.external_id);
+if (id && storedId && storedId !== id && storedId !== sha256Sync(id, {outputEncoding: 'hex'})) return undefined;
+
+return clean(stored[data.key]) || undefined;
+```
+
+Create one variable per row, `EA - Meta User - <key>`, with `externalId` = `{{EA - ED - user_id}}`:
+
+| Variable | `value` |
+|---|---|
+| `em`, `fn`, `ln`, `ge`, `db` | `{{EA - ED - email_address}}`, `first_name`, `last_name`, `gender`, `db` |
+| `ph` | `{{EA - ED - phone_digits}}` |
+| `external_id` | `{{EA - ED - user_id}}` |
+| `ct`, `st`, `zp`, `country` | `{{EA - Loc - city}}`, `region`, `postal_code`, `country`, in the form Meta hashes (foundation 6.3) |
+
+The tag keeps a 64-hex value as it is, so a stored hash and a plain value can use the same row.
+
+- Test: sign in, sign out, open another page. The outgoing request still carries `em` and `ph`, and `_gtmeec` in the response still holds them. Then sign in as a second customer without a phone: no `ph` of the first one appears.
 - Use verified customer address fields only. Normalize non-US state names per [Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters). Omit missing optional fields.
 - After logout require renewed same-customer evidence independently of cookies. Check Pixel automatic matching too.
 
@@ -496,15 +554,16 @@ Use the same order ID and Purchase event name. For website events require the re
 
 | Mistake | What actually happens |
 |---|---|
-| Event Enhancement on, identity rows left in the table | Nothing improves. Empty rows erase the restored data and the cookie. |
-| A transformation excludes `user_data` from the Meta tags | Automapping finds no email or phone. |
+| Event Enhancement on, identity rows bound to plain Event Data variables | Empty rows erase the restored data and the cookie on every anonymous event. Use `EA - Meta User - *`. |
+| Automapping switched off, IP, user agent, `fbc` or `fbp` row forgotten | The field is missing from every event; nothing fills it in. |
+| A transformation excludes customer keys from the Meta tags | The rows find no email or phone. |
 | Identity read only from dataLayer `user.*` | Signed-in customers are sent as anonymous whenever `twilight::init` reports a guest. |
 | `external_id` = `user.id` without checking `user.type` | Guests get a session token as ID; the real ID is never restored. |
 | PageView on Container Loaded | Fires before identity exists. |
 | Meta-enabled Conversions API left on for the dataset | A second, weaker server source dilutes the score and can double count. |
 | Hashing in a server variable, then passing to the tag | Wrong hash if the value was not normalised first; the tag skips 64-hex values and cannot fix it. Pass plain values. |
 | `useHttpOnlyCookie: true` | The Pixel no longer sees `_fbp` and `_fbc`. |
-| `fbc` or `fbp` row in the table | An empty value deletes the tag's own. |
+| `fbc` or `fbp` row bound to a cookie or Event Data variable | It is empty on the first visit from an ad, and an empty value deletes the tag's own. Use `EA - Field - fbc` and `EA - Field - fbp`. |
 
 [Customer information parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters) · [Deduplication](https://developers.facebook.com/docs/marketing-api/conversions-api/deduplicate-pixel-and-server-events) · [Stape Facebook tag](https://github.com/stape-io/facebook-tag)
 
@@ -974,7 +1033,7 @@ function() {
 
 | Platform | Browser tag field | Web → server | Server tag field |
 |---|---|---|---|
-| Meta | Meta Pixel template `eventId` | Data Tag `custom_data` row `event_id` | Facebook Conversion API `serverEventDataList` row `event_id` (or automap from Event Data `event_id`) |
+| Meta | Meta Pixel template `eventId` | Data Tag `custom_data` row `event_id` | Facebook Conversion API `serverEventDataList` row `event_id` |
 | TikTok | TikTok Pixel template `event_id` (De-duplication) | same row | TikTok Events API `eventId` |
 | Snapchat | Snap Pixel template `client_dedup_id` — the direct field, never `additional_init_data` | same row | Snap Conversions API `serverParameters` row `event_id` |
 | GA4 | not applicable: one hit, forwarded by the server | — | — |
@@ -1002,7 +1061,7 @@ All three ad platforms receive the **same** ID for one action. One Data Tag row 
 
 - **The page URL sent to the server must keep the click ID.** If the build cleans URLs of personal data, the allow-list must keep `fbclid`, `ttclid`, `sccid` (match without regard to case), `gclid`, `gbraid`, `wbraid`, `dclid`, `msclkid` and the `utm_*` parameters.
 - Check permitted cookies on the incoming request and resolve domain and path issues before enabling any fallback. Prefer a narrow allowlist. `add_common_cookie` can include unrelated platform values and cannot read HttpOnly cookies.
-- **Never write a click ID or browser ID into a tag's user-data table from a variable that can be empty.** In the Stape Facebook tag an empty `fbc` or `fbp` row removes the value the tag built itself. Let the tags read them.
+- **Never write a click ID or browser ID into a tag's user-data table from a variable that can be empty.** In the Stape Facebook tag an empty row removes the value the tag built itself. Bind click ID and browser ID rows to the `EA - Field - *` variables of section 9.5, which look in every place the tag looks. `fbc`, `ttclid` and `sc_click_id` stay empty only for a visitor who has no click ID.
 - **Never fabricate a click ID.** A visitor who did not come from an ad has none. Coverage below 100% is correct.
 - **Snapchat:** `sc_click_id` is the click ID (`ScCid` / `_scclid`). `sc_cookie1` is `_scid`. They are different values; do not map one to the other.
 - A server-set cookie lives its full lifetime in Safari only when the tagging server shares the store's IP range or the store uses Stape's Custom Loader with Cookie Keeper. Check `window.stapeGtm.cookie_keeper`.
@@ -1086,13 +1145,123 @@ What it does [template code]: claims `/data`; writes `_dcid` (client ID, two yea
 
 - Event Data variables named `EA - ED - <key>` for every row the Data Tag sends: `event_id`, `event_time`, `page_location`, `page_referrer`, `email_address`, `phone_number`, `first_name`, `last_name`, `gender`, `db`, `city`, `region`, `postal_code`, `country`, `user_id`, `transaction_id`, `value`, `currency` and the commerce keys.
 - Use one Data Client trigger per normalized action. Require verified destination permission before fan-out. For Purchase require a validated nonempty order string with the store-approved format, nonnegative finite value and confirmed three-letter currency. Restrict each route to the intended store and purpose.
-- IP address and user agent: server tags read `ip_override` and `user_agent` from Event Data. Confirm in server Preview that `ip_override` is the visitor's address and not a proxy's. When the store sits behind a CDN, the real address may be in a forwarding header.
+- IP address and user agent: map them by hand in every ad-platform tag, from `EA - Field - client_ip` (Event Data `ip_override`) and `EA - ED - user_agent`. Confirm in server Preview that `ip_override` is the visitor's address and not a proxy's. When the store sits behind a CDN, the real address may be in a forwarding header.
 
 Define `EA - ED - phone_digits` as the validated international phone without the leading plus. Define `EA - Loc - city`, `region`, `postal_code` and `country` from verified fields only. Resolve formats separately per platform.
 
 ### 9.4 Transformations
 
-An "Exclude parameters" transformation that removes customer keys from Event Data before a tag reads them is a privacy guard for tags that must not receive them (GA4). **Do not apply one to an ad-platform tag in a way that removes the fields that tag is supposed to send.** A transformation that strips `user_data`, `city`, `state`, `region`, `zip` or `postal_code` from the Meta tags leaves automapping and Event Enhancement with nothing to work on.
+An "Exclude parameters" transformation that removes customer keys from Event Data before a tag reads them is a privacy guard for tags that must not receive them (GA4). **Do not apply one to an ad-platform tag in a way that removes the fields that tag is supposed to send.** A transformation that strips `user_data`, `city`, `state`, `region`, `zip` or `postal_code` from the Meta tags leaves the manual rows and Event Enhancement with nothing to work on.
+
+### 9.5 Manual mapping — automap off in the Meta, TikTok and Snapchat server tags
+
+**Turn automapping off for event data and user data, and map every field as a row.** The rows show exactly what leaves the container, and a template update or an unexpected Event Data key cannot change it silently.
+
+| Tag | Switches set to false | What must then be a row or field |
+|---|---|---|
+| Stape Facebook Conversion API | `autoMapServerEventData`, `autoMapUserData`, `autoMapCustomData` | event ID, event time, page URL, referrer; identity, location, IP, user agent, `fbc`, `fbp` |
+| Stape TikTok Events API | `autoMapCommonEventData`, `autoMapPageData`, `autoMapUserData` | `eventId`, `eventTime`, `pageLocation`, `pageReferrer`; identity, location, `ip`, `user_agent`, `ttclid`, `ttp` |
+| Stape Snapchat Conversion API | `autoMapServerData`, `autoMapUserData` | event ID, event time, page URL; identity, location, IP, user agent, `sc_click_id`, `sc_cookie1` |
+
+With automapping off nothing is filled in for you. A forgotten row is a missing field, and in the TikTok and Snapchat tags a missing event time row means an event without a time. Read the switch names in the installed template version first.
+
+**Technical fields: one variable template, `EA - Manual Field`.** Create a server variable template with one drop-down parameter `field` and the code below. Permissions: read all Event Data; read the cookies `_fbc`, `_fbp`, `ttclid`, `_ttp`, `_scclid`, `_scid`; read the request header `referer`. Then create `EA - Field - event_time`, `event_source_url`, `client_ip`, `fbc`, `fbp`, `ttclid`, `ttp`, `sc_click_id` and `sc_cookie1`.
+
+```js
+const computeEffectiveTldPlusOne = require('computeEffectiveTldPlusOne');
+const decodeUriComponent = require('decodeUriComponent');
+const getAllEventData = require('getAllEventData');
+const getCookieValues = require('getCookieValues');
+const getRequestHeader = require('getRequestHeader');
+const getTimestampMillis = require('getTimestampMillis');
+const getType = require('getType');
+const makeInteger = require('makeInteger');
+const makeString = require('makeString');
+const Math = require('Math');
+const parseUrl = require('parseUrl');
+const sha256Sync = require('sha256Sync');
+
+const ev = getAllEventData();
+const common = getType(ev.common_cookie) === 'object' ? ev.common_cookie : {};
+const now = getTimestampMillis();
+
+function clean(v) {
+  const t = getType(v);
+  if (t !== 'string' && t !== 'number') return '';
+  const s = makeString(v).trim();
+  return s === 'undefined' || s === 'null' ? '' : s;
+}
+function cookie(name) {
+  return clean(getCookieValues(name)[0]) || clean(common[name]);
+}
+const url = clean(ev.page_location) || clean(getRequestHeader('referer'));
+function query(name) {
+  const parsed = url ? parseUrl(url) : undefined;
+  const v = parsed && parsed.searchParams ? parsed.searchParams[name] : undefined;
+  const s = clean(getType(v) === 'array' ? v[0] : v);
+  return s ? clean(decodeUriComponent(s)) || s : '';
+}
+// One new browser ID per request: every tag and every read in this request gets the same one.
+function seed(label) {
+  return sha256Sync([label, clean(ev.client_id), clean(ev.event_id), clean(ev.timestamp), clean(ev.ip_override), clean(ev.user_agent)].join('|'), {outputEncoding: 'hex'});
+}
+function second() {
+  const ts = makeInteger(clean(ev.timestamp) || 0);
+  return ts > 1000000000 && ts < 100000000000 ? ts : Math.floor(now / 1000);
+}
+
+const field = data.field;
+
+if (field === 'event_time') {
+  // The browser's time, unless its clock is wrong: platforms reject future and old events.
+  const sent = makeInteger(clean(ev.event_time) || 0);
+  const server = Math.floor(now / 1000);
+  return sent > server - 86400 && sent <= server + 60 ? sent : server;
+}
+
+if (field === 'event_source_url') return url || undefined;
+
+if (field === 'client_ip') return clean(ev.ip_override).split(' ').join('').split(',')[0] || undefined;
+
+if (field === 'fbc') {
+  const stored = cookie('_fbc') || clean(ev._fbc) || clean(ev.fbc);
+  const click = query('fbclid');
+  if (!click) return stored || undefined;
+  const parts = stored.split('.');
+  if (stored && parts[parts.length - 1] === click) return stored;
+  return 'fb.' + (computeEffectiveTldPlusOne(url).split('.').length - 1) + '.' + second() * 1000 + '.' + click;
+}
+
+if (field === 'fbp') {
+  const stored = cookie('_fbp') || clean(ev._fbp) || clean(ev.fbp);
+  if (stored) return stored;
+  const hex = seed('fbp');
+  let digits = '';
+  for (let i = 0; i < 9; i++) digits += '0123456789abcdef'.indexOf(hex.charAt(i)) % 10;
+  return 'fb.' + (url ? computeEffectiveTldPlusOne(url).split('.').length - 1 : 1) + '.' + second() * 1000 + '.1' + digits;
+}
+
+if (field === 'ttclid') return query('ttclid') || cookie('ttclid') || clean(ev.ttclid) || undefined;
+
+if (field === 'ttp') return cookie('_ttp') || clean(ev._ttp) || clean(ev.ttp) || seed('ttp').substring(0, 27);
+
+if (field === 'sc_click_id') return query('ScCid') || cookie('_scclid') || clean(ev.click_id) || clean(ev._scclid) || clean(ev.scclid) || undefined;
+
+if (field === 'sc_cookie1') {
+  const stored = cookie('_scid') || clean(ev._scid) || clean(ev.scid);
+  if (stored) return stored;
+  const h = seed('scid');
+  return [h.substring(0, 8), h.substring(8, 12), '4' + h.substring(13, 16), 'a' + h.substring(17, 20), h.substring(20, 32)].join('-');
+}
+
+return undefined;
+```
+
+**One new browser ID per request.** For a visitor without `_fbp` or `_ttp`, the row and the cookie the tag writes must hold the same new ID. Add an "Augment event" transformation that sets `_fbp` = `{{EA - Field - fbp}}` and `_ttp` = `{{EA - Field - ttp}}`, for all tags except the Google tags.
+
+**Empty rows.** The TikTok and Snapchat tags skip an empty row. The Facebook tag does not: an empty identity row erases what Event Enhancement restored. Its identity rows need the `EA - Meta User - *` variables of the Meta reference.
+
+**Check** in server Preview, for each platform, on a signed-in visit, a later signed-out visit and a first visit with a test click ID: compare the outgoing request with the one automapping sent before. Same fields, same hashes, and new browser IDs equal to the cookies in the response.
 
 ---
 
