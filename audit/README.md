@@ -20,6 +20,42 @@ A high match quality score does not show that tracking is correct. A purchase se
 
 Report each verdict as PASS, FAIL, BLOCKED or UNTESTED per destination. Match quality is recorded beside them, never instead of them.
 
+### Fixed pass limits
+
+These limits are this repo's rule, not a figure published by any platform. They apply to real orders in the reconciliation window.
+
+| Measure | Limit |
+|---|---|
+| Salla orders that count and have exactly one purchase on the destination's server route | 95% or more |
+| Purchases carrying the email, of the orders where Salla holds an email | 95% or more |
+| Purchases carrying the phone, of the orders where Salla holds a phone | 95% or more |
+| Orders with more than one purchase on the same route | 0 |
+| Purchases with no Salla order | 0 |
+
+Below a limit the verdict is FAIL, with the cause of every missing order recorded. A field Salla does not hold is not a miss.
+
+## Baseline before the work starts
+
+Take a baseline of the client's existing tracking **before any change**, then repeat the same measurements after release. The difference is what the client is shown. Without a baseline an improvement cannot be claimed.
+
+Capture, read-only, with the capture date and the window used:
+
+| What | Where | Per |
+|---|---|---|
+| Match quality score | Meta Events Manager or the dataset quality API; TikTok and Snap Events Manager | Event |
+| Share of events carrying each customer field (email, phone, external ID, click ID, browser ID, IP, user agent) | The same tools | Event and field |
+| Deduplication rate, and browser and server counts separately | Events Manager | Event |
+| Purchases received against Salla orders, order by order where the old route allows it, otherwise counts and revenue | [Reconcile against Salla orders](#reconcile-against-salla-orders) | Destination |
+| Every existing sender | [`server-side-core/foundation.md`](../server-side-core/foundation.md) section 12 | Destination |
+| Events tracked at all | Event coverage table | Destination |
+
+Rules:
+
+- Use the same window length before and after, and avoid comparing a sale week with a normal week. Match quality is computed over recent events only, so read it after the new build has run for several days, not on the first day.
+- Record the before values even when they are bad or missing. "No server events", "no deduplication" and "not measurable" are baseline results.
+- Report before and after side by side per event, with both dates. State traffic or campaign changes in the period that could explain a difference.
+- Baseline numbers and client names stay in the private report. They never go into this repository.
+
 ## Choose the routes
 
 | Destination | Expected result for one action | Duplicate checks |
@@ -198,11 +234,43 @@ Preview proves a test order. Only a comparison with the store's real orders prov
    | Extra | A purchase with no Salla order | FAIL. Test order, another store, fabricated or stale ID |
    | Value mismatch | Matched, but value or currency differs | FAIL. Compare with the agreed revenue basis |
 
-5. Report the counts of each class per destination, and the missing orders grouped by payment method and device.
+5. Report the counts of each class per destination, and the missing orders grouped by payment method and device. Judge them against the [fixed pass limits](#fixed-pass-limits).
 
 **Meta: read Browser and Server separately.** In Events Manager compare the Purchase count received from the browser with the Salla orders, then the count received from the server with the Salla orders. Each is its own check. Do not compare a combined total with the orders unless you have confirmed whether that figure is before or after deduplication. Then read the dataset's deduplication rate for Purchase: browser and server events of one order must be reported as merged.
 
 Platform totals are also filtered by attribution and by the platform's own processing, so a platform's reported conversions are not expected to equal Salla's orders. The order-by-order join on what was sent is the proof; the platform's counts are the second look.
+
+## Server logs as evidence
+
+Preview shows one tester's session. The tagging server's logs show every real request, so they answer what Preview cannot: what happened to real customers, on every device, after release. On Stape, read [Logs](https://stape.io/helpdesk/documentation/logs-feature). Confirm on the current account what is described here; plans and features change.
+
+What the logs hold:
+
+- **Incoming logs**: each request the server received, with client, event name and status code. On by default.
+- **Outgoing logs**: each request the server tags sent to a platform, with the platform's response status. Must be switched on, and need the owner's consent because they can contain customer data.
+- Retention depends on the plan: a few days on lower plans, about ten on higher ones. Longer history needs log export to a storage bucket, an Enterprise feature. Rows can be downloaded as CSV.
+- A request sent by POST may be logged without its body, so the event name or order identifier can be missing from the row. Check a real row before relying on a field. The Stape [Logger tag](https://stape.io/helpdesk/documentation/how-to-configure-logger-tag) can write chosen fields when the standard row lacks them.
+
+Checks:
+
+| Question | How | Fail |
+|---|---|---|
+| Did every purchase reach the server? | Incoming rows for the Purchase event in the window, joined to Salla orders by order identifier | A Salla order with no incoming row: the browser never sent it |
+| Did the server send every purchase it received? | For each incoming purchase, one outgoing row per enabled platform | Incoming without outgoing: a trigger, consent setting or transformation blocked the tag |
+| Did the platform accept it? | Outgoing response status per platform | Any 4xx or 5xx. Read the response body for the reason: bad token, invalid parameter, rejected event. A 2xx means received, not counted |
+| Was anything sent twice? | Count outgoing rows per order identifier and platform | More than one |
+| Are events arriving that this build does not send? | Incoming rows by client, path and event name | An unknown client, path or event name: a second sender, an old tag or a bot |
+| Is customer data present on real traffic? | Outgoing rows: share with each customer field present, per event | Below the coverage seen in Preview, or below the [fixed pass limits](#fixed-pass-limits) on Purchase |
+| Did volume change after a release? | Rows per event per day, before and after | A drop or jump with no traffic reason |
+
+This gives the reconciliation its two missing links: where a missing order was lost (before the server, inside it, or rejected by the platform), and whether a duplicate came from the browser or from a second server tag.
+
+Rules:
+
+- Logs contain customer data. Read them inside the hosting account, export only what the check needs, and never paste rows, hashes or tokens into a report, a chat or this repository. Report counts and statuses.
+- Switching outgoing logs on, or adding a Logger tag, is a change to a live server. Get the owner's approval first.
+- Because retention is short, run the log checks inside the retention period after release, and again on the dates set for monitoring.
+- After release, set alerts on the same signals where the plan includes [Monitoring](https://stape.io/blog/guide-to-debugging-and-monitoring-server-side-tracking-configuration): purchases sent to each platform falling below the store's normal daily level, and any rise in error responses.
 
 ## Salla regression cases
 
