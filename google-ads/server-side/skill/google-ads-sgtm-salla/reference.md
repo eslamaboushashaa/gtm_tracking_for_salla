@@ -24,7 +24,7 @@ The GA4 `purchase` event carries what the Ads tag needs:
 }
 ```
 
-- Phone is E.164 with the `+`. Google's normalisation differs from Meta's; never reuse a hash made for another platform. When only the stored identity is available (foundation 4.2), supply the stored `id_em` and `id_ph_e164` hashes through the variable's hashed fields.
+- Phone is E.164 with the `+`. Google's normalisation differs from Meta's; never reuse a hash made for another platform. The stored identity is plain (foundation 4.2), so the same two fields are filled on anonymous visits and Google hashes them.
 - First name, last name, city, region, postal code and country may be added from the identity variable. Names may be sent plain or hashed; **city, region, postal code and country are never hashed**.
 - There is no Ads conversion tag in the web container.
 

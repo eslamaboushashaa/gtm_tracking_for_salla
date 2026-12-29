@@ -13,12 +13,12 @@ TikTok's Event Match Quality is a weighted view of how many events carry each ma
 | Template field | Value |
 |---|---|
 | `event_id` (De-duplication Configurations) | `{{EA - Core - event_id}}`; on the purchase tag `{{EA - Core - salla_order_id}}` |
-| `hash` | `hashed` |
-| `sha256_email` | `{{EA - TikTok - sha256_email}}` |
-| `sha256_phone` | `{{EA - TikTok - sha256_phone}}` |
-| `sha256_external_id` | `{{EA - TikTok - sha256_external_id}}` |
+| `hash` | `non-hashed` |
+| `email` | `{{EA - Core - customer_em}}` |
+| `phone` | `{{EA - Core - customer_phone_e164}}` |
+| `external_id` | `{{EA - Core - customer_external_id}}` |
 
-The template takes one mode per tag (hashed or not). Because a stored identity is already hashed (foundation 4.2), use the hashed mode always and give it variables that return a SHA-256 in both cases: the stored hash when that is what the identity variable returned, otherwise the SHA-256 of the plain value. TikTok hashes the lowercase email and the phone in E.164 with the `+` — use the `phone_e164` value and the `id_ph_e164` stored hash, not the digits form.
+The template takes one mode per tag (hashed or not). Identity is plain everywhere in this build, including the stored identity (foundation 4.2), so use the non-hashed mode and let the pixel hash. **TikTok hashes the phone in E.164 with the `+`** (`+9665XXXXXXXX`): always give it `customer_phone_e164`, never the digits form that Meta and Snapchat take (foundation 3.2.1).
 
 **Page view.** The TikTok base template calls `ttq.page()` with no event ID. A server `Pageview` with an ID then has no browser twin to merge with. Choose one [decide]:
 

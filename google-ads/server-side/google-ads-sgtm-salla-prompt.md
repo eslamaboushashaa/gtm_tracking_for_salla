@@ -75,7 +75,7 @@ The GA4 `purchase` event carries what the Ads tag needs:
 }
 ```
 
-- Phone is E.164 with the `+`. Google's normalisation differs from Meta's; never reuse a hash made for another platform. When only the stored identity is available (foundation 4.2), supply the stored `id_em` and `id_ph_e164` hashes through the variable's hashed fields.
+- Phone is E.164 with the `+`. Google's normalisation differs from Meta's; never reuse a hash made for another platform. The stored identity is plain (foundation 4.2), so the same two fields are filled on anonymous visits and Google hashes them.
 - First name, last name, city, region, postal code and country may be added from the identity variable. Names may be sent plain or hashed; **city, region, postal code and country are never hashed**.
 - There is no Ads conversion tag in the web container.
 
@@ -242,15 +242,17 @@ One Custom JavaScript variable, `EA - Core - customer`, returns the cleaned cust
 
 Take each field from the first source that has a valid plain value.
 
+**A guest flag never blocks identity.** `user.type: "guest"` or `customer.isGuest: true` in the dataLayer means only that *the dataLayer* has no customer on this page. It disqualifies two dataLayer values and nothing else: the dataLayer's own `user.id` (a session token) and its `user.country_code` (the IP's country). Every other source is still read, on every page and every event. Email, phone, both names and the customer ID found in sources 4–7 are sent even while Salla's dataLayer says guest. Never write a rule of the form "if guest, return nothing".
+
 | # | Source | Read with | Notes |
 |---|---|---|---|
-| 1 | Salla `purchase` push | Data Layer Variables `customer.email`, `customer.phone_with_plus`, `customer.phone` | Thank-you page. `customer.first_name` and `last_name` here are SHA-256, not plain. |
+| 1 | Salla `purchase` push | Data Layer Variables `customer.email`, `customer.phone_with_plus`, `customer.phone`, `customer.first_name`, `customer.last_name` | Thank-you page. Covers a guest buyer. `customer.first_name` and `last_name` here are SHA-256, not plain: last resort for names only. |
 | 2 | Salla `twilight::init` | Data Layer Variables `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`, `user.id`, `user.type` | Often guest although the customer is signed in (2.3). |
 | 3 | Stape app `user_data` | Data Layer Variables `user_data.email_address`, `.phone_number`, `.first_name`, `.last_name`, `.customer_id`, `.country` | Only when the app's dataLayer events are on. |
 | 4 | Salla config | `salla.config.get('user')` inside `try` | Trust only when `type` is `user` or `customer` and `id` is numeric. |
 | 5 | Stape app globals | `window.stapeGtm.customerEmail`, `customerMobile`, `firstName`, `lastName`, `customerId` | Same customer as 4. |
 | 6 | Salla local storage | `JSON.parse(localStorage.getItem('user'))` inside `try` | The last signed-in customer in this browser. Same trust rule as 4. |
-| 7 | Stored identity | The cookie written in section 4 | A customer identified on an earlier visit. |
+| 7 | Stored identity | The cookie written in section 4 | A customer identified on an earlier visit, including a guest buyer. Plain, normalised values. |
 
 ### 3.2 Cleaning rules
 
@@ -258,8 +260,8 @@ Take each field from the first source that has a valid plain value.
 |---|---|
 | `em` | Trim, lowercase, must look like an email. |
 | `ph` | Digits only with country code and no `+`. Convert Arabic and Persian digits. Drop a leading `00`. Saudi forms `05XXXXXXXX`, `5XXXXXXXX`, `9660 5XXXXXXXX` become `9665XXXXXXXX`. Reject anything shorter than 11 or longer than 15 digits, and any `966…` number that is not `9665` + 8 digits. |
-| `phone_e164` | `+` followed by `ph`. Google and TikTok use this form. Meta and Snapchat use `ph`. One hash cannot serve all four, so identity travels to the server unhashed and each server tag hashes it. |
-| `fn`, `ln` | From the separate first-name and last-name fields. Lowercase, punctuation removed. **Never split a full name.** A 64-hex value from `customer.first_name` is kept as a hash; the hash of an empty string is dropped. |
+| `phone_e164` | `+` followed by `ph`. Section 3.2.1 says which platform takes which form. One hash cannot serve all four, so the phone is stored and sent unhashed and each platform's tag formats and hashes it. |
+| `fn`, `ln` | From the separate first-name and last-name fields. Lowercase, punctuation removed. **Never split a full name.** Plain names win. A 64-hex value from the purchase push's `customer.first_name` / `last_name` is used only when no plain name exists, and passed on as it is (every tag keeps a 64-hex value); the hash of an empty string is dropped. |
 | `ge` | `m` or `f`. |
 | `db` | `YYYYMMDD`, year 1900 or later. |
 | `country` | Two lowercase letters. `sa` when the phone starts with `966`; else the signed-in customer's `country_code`. Never a guest's `country_code`. |
@@ -267,6 +269,21 @@ Take each field from the first source that has a valid plain value.
 | `ct`, `st`, `zp` | Section 6. |
 
 Never read payment data, the Apple Pay token, or the shipping contact. Never output the full name.
+
+#### 3.2.1 Phone, per platform
+
+The phone is the field most often sent in the wrong shape. Store and transport **one** cleaned number (`ph`, digits with country code) and give each platform the form it hashes. A phone hashed in the wrong form is a valid-looking hash that matches nobody.
+
+| Platform | Form before hashing | Saudi example | Give the browser tag | Give the server tag |
+|---|---|---|---|---|
+| Meta (Pixel `ph`, Conversions API `ph`) | Digits only, country code included, no `+`, no leading zero | `9665XXXXXXXX` | `{{EA - Core - customer_ph}}` | The `phone_number` Event Data value. The Stape Facebook tag removes every non-digit before hashing [template code]. |
+| Snapchat (`ph`) | Digits only, country code included, no `+`, no leading zero | `9665XXXXXXXX` | `{{EA - Core - customer_ph}}` | The `phone_number` Event Data value on the tag's automatic path (it removes the `+`). A table row `ph` must be given the digits form. |
+| TikTok (`phone`) | E.164 with the `+` | `+9665XXXXXXXX` | `{{EA - Core - customer_phone_e164}}` | The `phone_number` Event Data value, unchanged. |
+| Google Ads user-provided data (`phone_number`) | E.164 with the `+` | `+9665XXXXXXXX` | `{{EA - Core - customer_phone_e164}}` | The same value; Google normalises and hashes it. |
+| GA4 | Never sent | — | — | — |
+
+- The local form `05XXXXXXXX` is never sent to any platform.
+- Check each platform's request in Preview against this table before publishing (section 14).
 
 ### 3.3 Reference implementation [design]
 
@@ -330,18 +347,36 @@ function() {
                  s(cfg.id), s(sg.customerId), s(ls.id));
   out.external_id = /^[1-9]\d{0,15}$/.test(id) ? id : '';
 
-  // Stored identity fills what this page does not know. Stored values may be SHA-256.
-  var keys = ['em', 'ph', 'phone_e164', 'fn', 'ln', 'ge', 'country', 'external_id'];
-  for (var i = 0; i < keys.length; i++) { if (!out[keys[i]] && st[keys[i]]) { out[keys[i]] = st[keys[i]]; } }
+  var EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';   // SHA-256 of an empty string
+  function hashedName(v) { v = s(v).toLowerCase(); return hashed(v) && v !== EMPTY ? v : ''; }
+
+  // A different signed-in customer than the stored one: the stored identity is another person. Drop it.
+  if (out.external_id && st.external_id && out.external_id !== s(st.external_id)) { st = {}; }
+
+  // Stored identity fills what this page does not know. Stored values are plain and already cleaned;
+  // they pass through the same cleaners again so a tampered cookie cannot inject a bad value.
+  if (!out.em) { out.em = email(st.em); }
+  if (!out.ph) { out.ph = phone(st.ph); out.phone_e164 = out.ph ? '+' + out.ph : ''; }
+  if (!out.fn) { out.fn = name(st.fn) || hashedName(st.fn); }
+  if (!out.ln) { out.ln = name(st.ln) || hashedName(st.ln); }
+  if (!out.ge && /^[mf]$/.test(s(st.ge))) { out.ge = s(st.ge); }
+  if (!out.country) { out.country = /^966/.test(out.ph) ? 'sa' : /^[a-z]{2}$/.test(s(st.country)) ? s(st.country) : ''; }
+  if (!out.external_id && /^[1-9]\d{0,15}$/.test(s(st.external_id))) { out.external_id = s(st.external_id); }
+
+  // Names: Salla's purchase push gives only SHA-256 names. Use them when nothing plain exists.
+  if (!out.fn) { out.fn = hashedName({{EA - Core - salla_customer_first_name}}); }
+  if (!out.ln) { out.ln = hashedName({{EA - Core - salla_customer_last_name}}); }
   return out;
 }
 ```
 
-Variables it needs that the client-side skills do not create: `EA - Core - salla_user_*` (Data Layer Variables on `user.id`, `user.type`, `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`), `EA - Core - stape_user_*` (Data Layer Variables on `user_data.email_address`, `user_data.phone_number`, `user_data.first_name`, `user_data.last_name`, `user_data.customer_id`), and `EA - Core - stored_identity` (section 4).
+Note what the function does **not** do: it never returns early because the dataLayer says guest. `dlSigned` gates only the dataLayer's own `user.id` and `user.country_code`.
+
+Variables it needs that the client-side skills do not create: `EA - Core - salla_user_*` (Data Layer Variables on `user.id`, `user.type`, `user.email`, `user.mobile`, `user.first_name`, `user.last_name`, `user.gender`, `user.birthday`, `user.country_code`), `EA - Core - stape_user_*` (Data Layer Variables on `user_data.email_address`, `user_data.phone_number`, `user_data.first_name`, `user_data.last_name`, `user_data.customer_id`), `EA - Core - salla_customer_first_name` and `_last_name` (Data Layer Variables on `customer.first_name`, `customer.last_name`), and `EA - Core - stored_identity` (section 4).
 
 **Age rule [decide].** A store that sells to families may require that nothing is sent for a customer whose birthday shows a minor. If the owner asks for it, add: when `user.birthday` (string, or object with `date`) gives an age under 18, return `{}`. Do not add a rule that returns `{}` merely because the dataLayer has not reported a user type yet: that rule discards known customers whenever GTM runs before `twilight::init`.
 
-**Account change.** When the signed-in customer ID on the page differs from the stored `external_id`, the page's customer wins for every field and the stored identity is overwritten. Never merge two customers.
+**Account change.** When the signed-in customer ID on the page differs from the stored `external_id`, the page's customer wins for every field, the stored identity is ignored on that page and then overwritten by the Data Tag's storage rows. Never merge two customers.
 
 ### 3.4 Timing
 
@@ -365,50 +400,59 @@ Salla keeps the last signed-in customer in `localStorage.user`, and `salla.confi
 
 ### 4.2 Layer B — the `stape` cookie, written by the Data Tag [design]
 
+**Decision recorded for this repo: customer data is stored in the cookie as plain, cleaned text — not as hashes.** Reason: every platform normalises differently before hashing (section 3.2.1: Meta and Snapchat hash the phone as digits, TikTok and Google as E.164 with `+`; names, city and country differ too). A stored hash is frozen in one platform's form and cannot be converted. A stored plain value can be formatted for each platform at send time, in the browser pixel and in the server tag, and re-formatted if a platform changes its rule.
+
 The Stape Data Tag can store any row it sends. Facts from the template code:
 
 - `store: cookies` writes one JSON cookie named `stape` holding every stored key. `localStorage` writes one item named `stape`. `all` writes both.
 - The Data Tag sets the cookie with **no max-age**. The server's Data Client re-sets it for **two years** when its `prolongCookies` option is on. Both sides are required.
-- The value stored is the value **after** the row's `transformation`. With `none` it is plain text, readable by any script on the page.
+- The value stored is the value **after** the row's `transformation`. With `none` it is the plain text.
 - An empty value is never stored and never erases an older stored value.
 - Reader: the Stape **Data Variable** template (web). Its `name` field looks in `localStorage.stape`, then the `stape` cookie, then a cookie `stape_<name>`.
 
 Build:
 
-1. On **every** Data Tag, add `custom_data` rows that store the customer, taken from the identity variable. Storage of hashes is the default:
+1. On **every** Data Tag, add `custom_data` rows that store the customer, taken from the identity variable. Values are cleaned (section 3.2) but not hashed:
 
    | Row name | Value | `transformation` | `store` |
    |---|---|---|---|
-   | `id_em` | `{{EA - Core - customer_em}}` | `sha256hex` | `cookies` |
-   | `id_ph` | `{{EA - Core - customer_ph}}` (digits, no `+`) | `sha256hex` | `cookies` |
-   | `id_ph_e164` | `{{EA - Core - customer_phone_e164}}` | `sha256hex` | `cookies` |
-   | `id_fn` | `{{EA - Core - customer_fn}}` | `sha256hex` | `cookies` |
-   | `id_ln` | `{{EA - Core - customer_ln}}` | `sha256hex` | `cookies` |
-   | `id_country` | `{{EA - Core - customer_country}}` | `none` | `cookies` |
+   | `id_em` | `{{EA - Core - customer_em}}` | `none` | `cookies` |
+   | `id_ph` | `{{EA - Core - customer_ph}}` (digits with country code, no `+`) | `none` | `cookies` |
+   | `id_fn` | `{{EA - Core - customer_fn}}` | `none` | `cookies` |
+   | `id_ln` | `{{EA - Core - customer_ln}}` | `none` | `cookies` |
    | `id_ge` | `{{EA - Core - customer_ge}}` | `none` | `cookies` |
+   | `id_country` | `{{EA - Core - customer_country}}` | `none` | `cookies` |
    | `id_external_id` | `{{EA - Core - customer_external_id}}` | `none` | `cookies` |
 
-   Two phone hashes are stored because Meta and Snapchat hash the digits and Google and TikTok hash the `+` form. A hashing row forces the Data Tag to POST.
+   - **One phone is stored**, the digits form. The `+` form is `'+' + ph`, built when read. Never store two forms and never store a hash of the phone.
+   - `id_fn` / `id_ln` can hold a 64-hex value when the only name known is the one Salla hashed on the thank-you page. That is the one exception; it is passed on as it is.
+   - City, region and postal code are added here when a source for them exists (section 6).
 
-   **[decide] Plain storage.** Setting `transformation: none` on the contact rows stores plain email and phone in a script-readable two-year cookie. It is simpler and lets every tag hash for itself, but it is a privacy exposure. Use it only with the owner's written approval.
+2. Create one Data Variable per stored key (`EA - Core - stored_em` reading `id_em`, and so on) and a Custom JavaScript variable `EA - Core - stored_identity` that returns `{em, ph, fn, ln, ge, country, external_id}` from them. The identity variable cleans each value again when it reads it (the last block of 3.3), so nothing malformed leaves the browser.
 
-2. Create one Data Variable per stored key (`EA - Core - stored_em` reading `id_em`, and so on) and a Custom JavaScript variable `EA - Core - stored_identity` that returns `{em, ph, phone_e164, fn, ln, ge, country, external_id}` from them, dropping anything that is not a 64-hex hash for the five hashed keys.
+3. The identity variable falls back to the stored values. On a page where the customer is unknown to Salla, the accessors therefore still return the plain email, phone and names, and **each tag formats and hashes for its own platform**:
 
-3. The identity variable falls back to the stored values (the last block of 3.3). On a page where the customer is unknown, the accessors therefore return SHA-256 values. Every tag in this repo's builds accepts them:
-
-   | Tag | Plain value | 64-hex value |
+   | Tag | What to give it | Who hashes |
    |---|---|---|
-   | Meta Pixel advanced matching | hashed by `fbq` | sent as given |
-   | Stape Facebook Conversion API | hashed by the tag | kept |
-   | TikTok Pixel | `email`, `phone` fields with `hash: non-hashed` | `sha256_email`, `sha256_phone` fields with `hash: hashed` — the template takes one mode per tag, so give the tag a variable that returns the hash in both cases (hash plain values in the variable) |
-   | Stape TikTok Events API | hashed by the tag | kept |
-   | Snap Pixel | `user_email`, `user_phone_number` | `user_hashed_email`, `user_hashed_phone_number` |
-   | Snap Conversions API tag | hashed by the tag | kept |
-   | Google user-provided data | normalised and hashed by Google | accepted as `sha256_email_address`, `sha256_phone_number` |
+   | Meta Pixel advanced matching | `em`, `ph` (digits), `fn`, `ln`, `ge`, `country`, `external_id` | `fbq` |
+   | Stape Facebook Conversion API | plain Event Data values | the tag |
+   | TikTok Pixel | `hash: non-hashed`, `email`, `phone` = `phone_e164`, `external_id` | the pixel |
+   | Stape TikTok Events API | plain Event Data values, phone in E.164 | the tag |
+   | Snap Pixel | `user_email`, `user_phone_number` = `ph` (digits) | the pixel |
+   | Snap Conversions API tag | plain Event Data values | the tag |
+   | Google user-provided data | `email`, `phone_number` = `phone_e164` | Google |
 
-   For Meta and Snapchat use the `id_ph` hash; for TikTok and Google use `id_ph_e164`.
+   Do not put a hashing variable between the identity variable and a tag. A tag that receives a 64-hex value keeps it as it is and cannot repair a hash made from the wrong form.
 
 4. In the server container the Data Client must have `prolongCookies: true`. Without it the cookie dies with the browser session.
+
+**What plain storage costs, and the conditions that go with it.** The `stape` cookie is readable by every script that runs on the store's pages, for up to two years, and it travels with every request to the store's domain. So:
+
+- Store only the seven keys above. Never the full name, an address line, a birth date, payment data or an order.
+- Every third-party script on the storefront can read it. Remove scripts the store no longer uses, and do not load unknown scripts through GTM Custom HTML.
+- The cookie is written only when the store's consent policy allows customer data to be processed (4.4).
+- Never copy the cookie's content into a dataLayer push, a URL, a GA4 parameter, a log line or a screenshot.
+- **Alternative, when a store's owner or legal reviewer refuses plain storage:** set `transformation: sha256hex` on `id_em`, `id_fn`, `id_ln` and store two phone rows, `id_ph` (digits) and `id_ph_e164` (`+` form), both hashed; map the digits hash to Meta and Snapchat and the `+` hash to TikTok and Google; TikTok and Snap pixel tags then use their hashed fields. This loses the ability to re-format later.
 
 ### 4.3 Layer C — server-side Event Enhancement, per platform
 
@@ -581,7 +625,7 @@ Parameters [seen on a working build]:
 }
 ```
 
-- `phone_number` carries the `+` form (E.164). TikTok and Google need it as it is. The Stape Facebook tag removes non-digits before hashing and the Snap tag's automatic path removes the `+`, so the same row serves them. A stored phone hash cannot be converted, which is why section 4.2 stores both forms: map the digits hash for Meta and Snapchat and the `+` hash for TikTok and Google.
+- `phone_number` carries the `+` form (E.164), always plain. TikTok and Google need it as it is. The Stape Facebook tag removes non-digits before hashing and the Snap tag's automatic path removes the `+`, so the same row serves all four (section 3.2.1). This works on anonymous visits too, because the stored phone is plain (section 4.2).
 - **`add_data_layer` stays false.** Salla's dataLayer holds payment and address data. Send named rows only.
 - The event name set here is what the server triggers match. Use one naming scheme for all platforms (`PageView`, `ViewContent`, `Search`, `AddToWishlist`, `AddToCart`, `InitiateCheckout`, `Purchase`) and map to each platform's own name in its server tag.
 - Commerce rows per event: `content_type`, `content_ids`, `contents`, `content_name`, `content_category`, `num_items`, `currency`, `value`, `search_string`, and for Purchase `transaction_id` = the order ID. Platforms that want other shapes (TikTok `contents` with `content_id`, GA4-style `items`) get their own rows built by their own variables.
@@ -688,10 +732,13 @@ Nothing in this file is done until these pass. Use GTM Preview on the web worksp
 
 1. Signed-in customer, page where `twilight::init` reports guest: `EA - Core - customer` returns email, phone, both names and a numeric `external_id`.
 2. Guest who never signed in: every identity accessor is `undefined`; no tag sends a guest token.
-3. Sign in, then sign out, then load a page: the identity accessors return stored values (64-hex for contact fields) and the outgoing server request still has email and phone.
+3. Sign in, then sign out, then load a page: the identity accessors return the stored plain values and the outgoing server request still has email and phone.
 4. Close the browser, reopen, load a page: same result. This proves the `stape` cookie was prolonged.
 5. Sign in as a different customer: the new customer's data is sent and stored; nothing of the first remains.
-6. Synthetic values: the SHA-256 of `customer@example.com` and of `966500000000` in the platform request equal hashes computed independently. A value is hashed exactly once.
+6. Synthetic values: the SHA-256 of `customer@example.com` in each platform request equals a hash computed independently. A value is hashed exactly once.
+6a. Phone, per platform (section 3.2.1), with the test number `0500000000` entered in the store: the Meta and Snapchat requests carry the SHA-256 of `966500000000`; the TikTok and Google requests carry the SHA-256 of `+966500000000` (or the plain `+966500000000` where the platform hashes it). No request carries a hash of `0500000000`.
+6b. Guest buyer: place the test order without an account, then open the home page and a product page. Both events carry the buyer's email and phone from the stored identity, although Salla's dataLayer reports a guest.
+6c. The `stape` cookie holds only the seven `id_*` keys, as plain cleaned values, and nothing else about the customer.
 
 **Event ID**
 

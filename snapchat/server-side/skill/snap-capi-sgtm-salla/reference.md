@@ -23,8 +23,8 @@ Use whichever is installed; do not install a second one beside it.
 |---|---|
 | `client_dedup_id` | `{{EA - Core - event_id}}`; on PURCHASE `{{EA - Core - salla_order_id}}` |
 | `transaction_id` | `{{EA - Core - salla_order_id}}`, PURCHASE only |
-| `user_email` / `user_hashed_email` | plain email when the identity variable has it; the stored SHA-256 otherwise. Fill one of the pair, never both with different people's data |
-| `user_phone_number` / `user_hashed_phone_number` | plain digits with country code, or the stored digits hash (`id_ph`) |
+| `user_email` | `{{EA - Core - customer_em}}` — plain; the pixel hashes it. Leave `user_hashed_email` empty |
+| `user_phone_number` | `{{EA - Core - customer_ph}}` — digits with country code, no `+` (`9665XXXXXXXX`, foundation 3.2.1). Leave `user_hashed_phone_number` empty |
 | `firstname`, `lastname` | `{{EA - Core - customer_fn}}`, `{{EA - Core - customer_ln}}` when the template has the fields |
 
 A template version without the `client_dedup_id` field cannot deduplicate: update the template. Rows placed in `additional_init_data` reach only the init call, so a dedup ID there never reaches the event.
@@ -96,7 +96,7 @@ customDataParameters:  as above
 
 | Topic | Behaviour |
 |---|---|
-| Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values or the stored hashes. |
+| Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values (the stored identity is plain too, foundation 4.2). |
 | `external_id` | Snapchat's own template hashes it only when it takes `user_id` from Event Data automatically. A table row named `external_id` is sent as given. With that template, **leave the row out** and let it read `user_id`, or pre-hash the value. |
 | Phone | The automatic path removes the first `+`, hyphens, spaces and brackets. A table row `ph` is not cleaned: give it digits with country code. |
 | Click ID | Read from the page URL, then the `_scclid` cookie; written to `_scclid` for one year. |

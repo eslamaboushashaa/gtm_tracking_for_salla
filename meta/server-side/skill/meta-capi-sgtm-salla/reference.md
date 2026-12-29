@@ -133,7 +133,7 @@ Settings explained:
 | `_fbc` | Read from the `_fbc` cookie, else Event Data. If `page_location` holds an `fbclid` different from the stored one, a new `fb.<index>.<ms>.<fbclid>` is built. No field controls this. |
 | `_fbp` | Read from the cookie, else generated when `generateFbp` is true. |
 | Cookies | `_fbc` and `_fbp` are re-written on every event: 90 days, path `/`, SameSite Lax, Secure, domain auto. |
-| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. So plain values and the stored hashes of foundation 4.2 are both accepted. |
+| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; the stored identity of foundation 4.2 is plain too. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
 | IP and user agent | Automapped from Event Data `ip_override` and `user_agent`. |
 | Event ID | Automapped from `event_id`, else `transaction_id`. |
 | Event Enhancement | Stores the hashed user data in `_gtmeec` (HttpOnly, 90 days) and reuses it on later events. |
@@ -152,7 +152,7 @@ So:
 - Leave `userDataList` empty of identity rows and let automapping work, **or** bind each row to a variable that always returns a value.
 - For fields automapping does not pick up in the installed version (check `ge`, `db`, `external_id`, `country`, `ct`, `st`, `zp` in server Preview's outgoing request), add a row only with a variable that returns the Event Data value and, when that is empty, the stored or header value. If it can still be empty, test what the tag does with an empty row for that field before leaving it in.
 - Location rows: `ct` = `{{EA - Loc - city}}`, `st` = `{{EA - Loc - region}}`, `zp` = `{{EA - Loc - postal_code}}`, `country` = `{{EA - Loc - country}}` (foundation section 6). These return the customer's value or the header value, in Meta's format, unhashed.
-- With the stored hashes of foundation 4.2 the web already sends identity on anonymous visits, so layers B and C back each other up.
+- With the stored identity of foundation 4.2 the web already sends plain identity on anonymous visits, so layers B and C back each other up.
 
 ### Purchase by webhook
 
