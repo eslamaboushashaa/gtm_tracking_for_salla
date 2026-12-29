@@ -8,6 +8,54 @@ For each enabled platform read the matching implementation reference. Use the cu
 
 Every check starts as untested. Record configuration, observed traffic and platform receipt separately.
 
+## Three verdicts
+
+A high match quality score does not show that tracking is correct. A purchase sent twice can score high. Give three separate verdicts and never let one stand in for another.
+
+| Verdict | Question | Decided by |
+|---|---|---|
+| 1. The event is correct | Right event name, values, types, products and customer data in the form each platform expects | Parameter checks, [customer data checks](#customer-data-plain-to-the-server-hashed-to-the-platform) |
+| 2. It arrived once | One browser event and one server event per action per destination, merged by the platform | Event coverage, regression fixtures, [server-side builds](#server-side-builds) |
+| 3. It matches Salla | Every Salla order that should count is a purchase in each destination, once, and no purchase exists without an order | [Reconcile against Salla orders](#reconcile-against-salla-orders) |
+
+Report each verdict as PASS, FAIL, BLOCKED or UNTESTED per destination. Match quality is recorded beside them, never instead of them.
+
+### Fixed pass limits
+
+These limits are this repo's rule, not a figure published by any platform. They apply to real orders in the reconciliation window.
+
+| Measure | Limit |
+|---|---|
+| Salla orders that count and have exactly one purchase on the destination's server route | 95% or more |
+| Purchases carrying the email, of the orders where Salla holds an email | 95% or more |
+| Purchases carrying the phone, of the orders where Salla holds a phone | 95% or more |
+| Orders with more than one purchase on the same route | 0 |
+| Purchases with no Salla order | 0 |
+
+Below a limit the verdict is FAIL, with the cause of every missing order recorded. A field Salla does not hold is not a miss.
+
+## Baseline before the work starts
+
+Take a baseline of the client's existing tracking **before any change**, then repeat the same measurements after release. The difference is what the client is shown. Without a baseline an improvement cannot be claimed.
+
+Capture, read-only, with the capture date and the window used:
+
+| What | Where | Per |
+|---|---|---|
+| Match quality score | Meta Events Manager or the dataset quality API; TikTok and Snap Events Manager | Event |
+| Share of events carrying each customer field (email, phone, external ID, click ID, browser ID, IP, user agent) | The same tools | Event and field |
+| Deduplication rate, and browser and server counts separately | Events Manager | Event |
+| Purchases received against Salla orders, order by order where the old route allows it, otherwise counts and revenue | [Reconcile against Salla orders](#reconcile-against-salla-orders) | Destination |
+| Every existing sender | [`server-side-core/foundation.md`](../server-side-core/foundation.md) section 12 | Destination |
+| Events tracked at all | Event coverage table | Destination |
+
+Rules:
+
+- Use the same window length before and after, and avoid comparing a sale week with a normal week. Match quality is computed over recent events only, so read it after the new build has run for several days, not on the first day.
+- Record the before values even when they are bad or missing. "No server events", "no deduplication" and "not measurable" are baseline results.
+- Report before and after side by side per event, with both dates. State traffic or campaign changes in the period that could explain a difference.
+- Baseline numbers and client names stay in the private report. They never go into this repository.
+
 ## Choose the routes
 
 | Destination | Expected result for one action | Duplicate checks |
@@ -51,6 +99,66 @@ Use the actual configured trigger inventory. For each row also test an action th
 - Meta Purchase requires numeric value and currency. Check content_ids as an actual array, even for one SKU. Pixel supports strings or integers. Prefer strings matching the catalog exactly. If contents is used, check an array of objects with id and quantity plus numeric item_price when supplied. Check content_type against product or product_group and num_items against units. Required fields vary by event and catalog use.
 - For CAPI web events check event_name, event_time in Unix seconds, action_source set to website, event_source_url, client_user_agent and permitted user_data fields. Check normalization and hashing rules for customer fields. Do not hash fbp, fbc, IP address or user agent. Check that prohibited data does not leak into GA4, URLs or event names.
 - Illustrative arithmetic test with no tax or shipping in item prices. Two units at 19.50 and one at 7.25 give 46.25 for the cart and 7.25 for the last single-unit add. Removing one 19.50 unit leaves 26.75.
+
+## Customer data: plain to the server, hashed to the platform
+
+Customer data crosses two hops. Check each hop separately, for every event that carries customer data and every enabled ad platform. Rules and formats: [`server-side-core/foundation.md`](../server-side-core/foundation.md) sections 3, 3.2.1 and 6.3.
+
+Use a **synthetic test identity only**: a test account or guest checkout with email `customer@example.com` and mobile `0500000000`. Never compute, compare or record the hash of a real customer's data. For real traffic report field presence and normalization status only.
+
+### Hop 1 — website to the tagging server
+
+Inspect the Data Tag request in the browser Network panel and the incoming request in server Preview.
+
+| Check | Pass |
+|---|---|
+| Customer fields are plain text | `email_address`, `phone_number`, names and `user_id` are readable values. None is a 64-character hex string. Exception: a first or last name Salla supplied already hashed on the thank-you page. |
+| Each field is already clean | Email trimmed and lowercase. Phone with country code and no local leading zero: `+966500000000`, never `0500000000`. Names lowercase without punctuation. Country two lowercase letters. |
+| Nothing is invented | A field Salla does not have is absent. No empty string, `undefined`, `null` or guest token is sent. |
+| Same customer on both routes | The browser pixel's matching fields and the Data Tag rows of the same event describe the same customer. |
+
+A value hashed in the browser fails this hop even when the hash is correct: a hash is frozen in one platform's form and the server cannot re-format it for the others.
+
+### Hop 2 — tagging server to the platform
+
+In server Preview open the outgoing request of each platform tag. Take the form that platform expects, hash it yourself, and compare with the value in the request.
+
+| Platform | Form to hash for the test mobile | Expected SHA-256 |
+|---|---|---|
+| Meta, Snapchat | `966500000000` (digits, country code, no `+`) | `2d20016e4cfb71914209eaac058af566c78fe2f1dba0abac234823f513222df9` |
+| TikTok, Google Ads | `+966500000000` (E.164 with `+`) | `220572970df36306b5e1e5321e2a3e8e533f99c9b3e7cfaca7bf9c33c3ae6e98` |
+| All four, test email | `customer@example.com` | `e233d4a29013e9d87150c6237c6777bedf379ebf1acdc5d6126fec7e8bb74fb5` |
+
+Compute any other expected value independently, with no trailing newline:
+
+```bash
+printf '%s' '+966500000000' | shasum -a 256
+```
+
+| Check | Pass |
+|---|---|
+| The value is hashed | Email, phone and names leave the server as 64-character lowercase hex wherever the platform requires a hash. No plain email or phone is in an ad-platform request. Fields a platform takes unhashed (for example TikTok city, state and country; Google address fields other than names) are plain. |
+| The hash equals your own | The request value equals the expected hash for that platform's form. |
+| No wrong-form hash | No request carries `cd307e5003fc32a932eaaf8b0d45f66e94da4de7a553eda35194316923d6eed0`, the hash of the local form `0500000000`. No platform receives the other platform's phone hash. |
+| Hashed once | The value is not a hash of a hash, and not `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, the hash of an empty string. |
+| Not hashed where forbidden | `fbp`, `fbc`, click IDs, IP address and user agent are sent as they are. |
+| Nothing reaches GA4 | No customer field, plain or hashed, is in a GA4 request. |
+
+A platform that hashes inside its own endpoint may show the plain value in the outgoing request. Record which side hashes, and confirm the plain value is in that platform's form.
+
+### Coverage by event, platform and visitor
+
+Fill one table per ad platform from Preview. One row per event, one column group per visitor type. Write the fields that arrived at the platform request.
+
+| Event | Signed-in customer | Returning visitor, signed out (stored identity) | Guest who never identified |
+|---|---|---|---|
+| PageView | em, ph, fn, ln, external_id, country | em, ph | none |
+| ViewContent | | | |
+| AddToCart | | | |
+| InitiateCheckout | | | |
+| Purchase | | | |
+
+The first row is an example of the expected shape, not a result. A guest who never identified has no customer data, and an empty cell there is correct. A signed-in customer or a returning identified visitor with an empty cell is a FAIL: Salla had the value and it was lost on the way. After release, read the same picture from each platform's per-event parameter coverage and record it with the capture date.
 
 ## Salla purchase and checkout checks
 
@@ -109,12 +217,67 @@ Capture a separate result for browser, server and platform for each row. Verify 
 - Choose one dispatcher per destination. Test either arrival order, no browser, late delivery, concurrent retries, unauthorized input and duplicate messages. Use durable atomic claims per store, order, action and destination. Allow bounded fallback with a defined retry policy. Do not forward a second purchase to enrich an already dispatched event.
 - Distinguish cancellation, refund and partial refund. Only reverse an eligible recorded purchase using the destination's supported workflow. For GA4 refund use the original transaction_id and refunded items and quantities when known. Deduplicate by distinct refund ID. Never synthesize a negative Meta Purchase. Do not cancel a real order for testing without specific permission.
 
+## Reconcile against Salla orders
+
+Preview proves a test order. Only a comparison with the store's real orders proves the build over time. Compare **order by order**, never totals alone: equal totals can hide one missing order and one duplicate.
+
+1. Fix the window and the rules first: date range in the store's time zone, which order statuses count as a sale, and the revenue basis. These are the owner's decisions; record them.
+2. From Salla, list every order in the window that counts: order identifier, time, total on the agreed basis, payment method, status. Exclude the audit's own test orders and list them separately.
+3. From each destination's route, list the purchase events sent in the same window with their order identifier: the server container's request log for each platform tag, and GA4 `transaction_id`. Use the same identifier the purchase event carries as its event ID.
+4. Join the two lists on the order identifier and put every order in one class:
+
+   | Class | Meaning | Verdict |
+   |---|---|---|
+   | Matched once | The order has one purchase on the route, same value and currency | Pass |
+   | Missing | A Salla order with no purchase | Find the cause: thank-you page never loaded, payment redirect, in-app browser, consent, blocked trigger |
+   | Duplicate | More than one purchase for one order on the same route | FAIL. Find the second sender or the reload |
+   | Extra | A purchase with no Salla order | FAIL. Test order, another store, fabricated or stale ID |
+   | Value mismatch | Matched, but value or currency differs | FAIL. Compare with the agreed revenue basis |
+
+5. Report the counts of each class per destination, and the missing orders grouped by payment method and device. Judge them against the [fixed pass limits](#fixed-pass-limits).
+
+**Meta: read Browser and Server separately.** In Events Manager compare the Purchase count received from the browser with the Salla orders, then the count received from the server with the Salla orders. Each is its own check. Do not compare a combined total with the orders unless you have confirmed whether that figure is before or after deduplication. Then read the dataset's deduplication rate for Purchase: browser and server events of one order must be reported as merged.
+
+Platform totals are also filtered by attribution and by the platform's own processing, so a platform's reported conversions are not expected to equal Salla's orders. The order-by-order join on what was sent is the proof; the platform's counts are the second look.
+
+## Server logs as evidence
+
+Preview shows one tester's session. The tagging server's logs show every real request, so they answer what Preview cannot: what happened to real customers, on every device, after release. On Stape, read [Logs](https://stape.io/helpdesk/documentation/logs-feature). Confirm on the current account what is described here; plans and features change.
+
+What the logs hold:
+
+- **Incoming logs**: each request the server received, with client, event name and status code. On by default.
+- **Outgoing logs**: each request the server tags sent to a platform, with the platform's response status. Must be switched on, and need the owner's consent because they can contain customer data.
+- Retention depends on the plan: a few days on lower plans, about ten on higher ones. Longer history needs log export to a storage bucket, an Enterprise feature. Rows can be downloaded as CSV.
+- A request sent by POST may be logged without its body, so the event name or order identifier can be missing from the row. Check a real row before relying on a field. The Stape [Logger tag](https://stape.io/helpdesk/documentation/how-to-configure-logger-tag) can write chosen fields when the standard row lacks them.
+
+Checks:
+
+| Question | How | Fail |
+|---|---|---|
+| Did every purchase reach the server? | Incoming rows for the Purchase event in the window, joined to Salla orders by order identifier | A Salla order with no incoming row: the browser never sent it |
+| Did the server send every purchase it received? | For each incoming purchase, one outgoing row per enabled platform | Incoming without outgoing: a trigger, consent setting or transformation blocked the tag |
+| Did the platform accept it? | Outgoing response status per platform | Any 4xx or 5xx. Read the response body for the reason: bad token, invalid parameter, rejected event. A 2xx means received, not counted |
+| Was anything sent twice? | Count outgoing rows per order identifier and platform | More than one |
+| Are events arriving that this build does not send? | Incoming rows by client, path and event name | An unknown client, path or event name: a second sender, an old tag or a bot |
+| Is customer data present on real traffic? | Outgoing rows: share with each customer field present, per event | Below the coverage seen in Preview, or below the [fixed pass limits](#fixed-pass-limits) on Purchase |
+| Did volume change after a release? | Rows per event per day, before and after | A drop or jump with no traffic reason |
+
+This gives the reconciliation its two missing links: where a missing order was lost (before the server, inside it, or rejected by the platform), and whether a duplicate came from the browser or from a second server tag.
+
+Rules:
+
+- Logs contain customer data. Read them inside the hosting account, export only what the check needs, and never paste rows, hashes or tokens into a report, a chat or this repository. Report counts and statuses.
+- Switching outgoing logs on, or adding a Logger tag, is a change to a live server. Get the owner's approval first.
+- Because retention is short, run the log checks inside the retention period after release, and again on the dates set for monitoring.
+- After release, set alerts on the same signals where the plan includes [Monitoring](https://stape.io/blog/guide-to-debugging-and-monitoring-server-side-tracking-configuration): purchases sent to each platform falling below the store's normal daily level, and any rise in error responses.
+
 ## Salla regression cases
 
 - Test each actual trigger and exception, including custom events outside the table. Confirm All Pages and initialization ordering. Test quick add, product detail, bought-together, wishlist failure, repeated search pushes, guest vs authorized signed-in checkout and separate checkout domains where available.
 - Challenge a stale push by viewing A then adding B. Compare the current push against merged key 0. Test quantity two, two different variants, leading zeros, fractional price, a coupon, zero-price items and a missing field in a safe fixture. Do not inject fake events into production.
 - Check Order Completed against purchase and mobile::order.placed. One order must yield one intended conversion per destination after deduplication. Use a verified current cart for begin_checkout. Record missing items instead of borrowing the last product.
-- Verify denied, granted and withdrawn consent. Inspect automatic matching, enhanced measurement, client and server transformations, click IDs and the actual vendor request. Report only field presence and normalization status. Check redirects, titles, referrers and query strings for leaks.
+- Verify denied, granted and withdrawn consent. Inspect automatic matching, enhanced measurement, client and server transformations, click IDs and the actual vendor request. For real customers report only field presence and normalization status; exact hash comparison is done with the synthetic test identity only. Check redirects, titles, referrers and query strings for leaks.
 - Compare two separate intentional adds and a retry. Each add needs its own ID and each retry retains the original. Verify duplicate suppression after refresh separately from cross-channel matching.
 
 ## Catch false positives before sign-off
@@ -135,11 +298,13 @@ Record environment, time zone, test window, verified IDs, workspace versions and
 
 Use PASS only for verified applicable stages. Use FAIL for a mismatch, BLOCKED for missing access or unsafe tests, UNTESTED for pending work and N/A only with a reason. A successful compilation, a fired tag and an HTTP 200 are different observations. None alone proves processing or attribution.
 
-Recommend HOLD for wrong destinations, identity leakage, consent violations, missing or duplicated key events, incorrect totals or unresolved required checks. For every issue give the reproduction, affected parameter and stage, likely cause, suggested fix and exact retest. Record per-event match quality with capture date separately from accuracy. List remaining monitoring after release and stop without publishing.
+State the [three verdicts](#three-verdicts) per destination at the top of the report, and attach the customer data coverage table per ad platform and the order reconciliation counts. Verdict 3 needs real orders: before release it is UNTESTED beyond the approved test order, and it is completed after release.
+
+Recommend HOLD when verdict 1 or 2 is FAIL, BLOCKED or UNTESTED for a key event, and for wrong destinations, identity leakage, consent violations, missing or duplicated key events, incorrect totals or unresolved required checks. For every issue give the reproduction, affected parameter and stage, likely cause, suggested fix and exact retest. Record per-event match quality with capture date separately from accuracy. List remaining monitoring after release and stop without publishing.
 
 ## Server-side builds
 
-When the store has a server container, also run the verification list in [`server-side-core/foundation.md`](../server-side-core/foundation.md) (section 14) and the platform checks in each server-side `reference.md`. The four results that decide whether a server build is correct:
+When the store has a server container, also run the verification list in [`server-side-core/foundation.md`](../server-side-core/foundation.md) (section 14) and the platform checks in each server-side `reference.md`: [meta](../meta/server-side/skill/meta-capi-sgtm-salla/reference.md) · [tiktok](../tiktok/server-side/skill/tiktok-events-api-sgtm-salla/reference.md) · [snapchat](../snapchat/server-side/skill/snap-capi-sgtm-salla/reference.md) · [ga4](../ga4/server-side/skill/ga4-sgtm-salla/reference.md) · [google-ads](../google-ads/server-side/skill/google-ads-sgtm-salla/reference.md). The four results that decide whether a server build is correct:
 
 1. **Identity** reaches every event of an identified customer, including an anonymous visit after sign-out, and no guest token is sent as `external_id`.
 2. **Event ID**: the browser request and the server request of the same action carry the same ID and the platform's same event name, and the platform's own tool shows the pair as deduplicated.
