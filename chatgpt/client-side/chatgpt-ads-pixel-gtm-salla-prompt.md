@@ -72,7 +72,7 @@ List workspaces, folders, triggers, variables and tags. Tag and template lists c
 | Tags | `EA - OpenAI - init + page_viewed`, `EA - OpenAI - contents_viewed`, `EA - OpenAI - items_added`, `EA - OpenAI - checkout_started`, `EA - OpenAI - order_created` |
 | OpenAI variables | `EA - OpenAI - pixel_id`, `EA - OpenAI - minor_unit_factor`, `EA - OpenAI - product_amount`, … |
 | Shared Salla variables | `EA - Core - salla_product_id`, `EA - Core - salla_currency`, … |
-| New triggers (only if none existed) | `EA - Trigger - <Salla event name>` |
+| New triggers (only if none existed) | `EA - Trigger - <Salla event name>` (`::` written as a space) |
 | Folders / workspace | `EA - Core`, `EA - OpenAI` / `EA - OpenAI Pixel` |
 
 Tag settings:
@@ -318,7 +318,7 @@ Triggers — type Custom Event, event name **equals**, case-sensitive:
 |---|---|---|
 | `EA - Trigger - Product Viewed` | `Product Viewed` | — |
 | `EA - Trigger - Product Added` | `Product Added` | — |
-| `EA - Trigger - checkout::started` | `checkout::started` | — |
+| `EA - Trigger - checkout started` | `checkout::started` | — |
 | `EA - Trigger - Order Completed` | `Order Completed` | `{{EA - Core - salla_order_id}}` matches RegEx `^\d+$` |
 
 ## 4. OpenAI variables (folder `EA - OpenAI`) — ES5 only

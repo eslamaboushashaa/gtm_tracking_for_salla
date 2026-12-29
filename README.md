@@ -24,7 +24,7 @@ Each prompt is one self-contained file for any LLM agent (Claude, ChatGPT, Codex
 
 ## How they fit together
 
-- **One shared Salla foundation.** All client-side builds use the same Salla dataLayer variables and triggers, named `EA - Core - salla_…` and `EA - Trigger - <Salla event>`, in a folder `EA - Core`. Whichever runs first creates them; the rest reuse them.
+- **One shared Salla foundation.** All client-side builds use the same Salla dataLayer variables and triggers, named `EA - Core - salla_…` and `EA - Trigger - <Salla event>` (`::` written as a space), in a folder `EA - Core`. Whichever runs first creates them; the rest reuse them.
 - **One shared server-side foundation.** [`server-side-core/foundation.md`](server-side-core/foundation.md) defines what every platform's server build depends on: the transport from web GTM to server GTM, the customer identity variable, customer-data persistence in cookies, the event ID shared by browser and server, click IDs, location, the purchase webhook and the single-source rule. Build it once per store; every platform reuses it.
 - **Client-side first, then server-side.** A server build adds a second route for the same events. It needs the client-side tags to exist, and it changes three things in them: every event carries an event ID, every event carries matching data, and identity comes from the shared identity variable. The server-side foundation lists those changes.
 - **Reuse, never duplicate.** Existing triggers and variables for the same Salla event or dataLayer path are reused whatever they are called.

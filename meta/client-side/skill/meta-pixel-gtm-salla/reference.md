@@ -361,19 +361,19 @@ function() {
 
 ### Triggers (Custom Event, **exact and case-sensitive** event names, folder `EA - Core`)
 
-Name a new trigger `EA - Trigger - <dataLayer event name>`. Reuse an existing one with the same event name instead of creating it.
+Name a new trigger `EA - Trigger - <dataLayer event name>`. Write `::` in the event name as a space, because GTM rejects a colon in a name: `checkout::started` becomes `EA - Trigger - checkout started`. The event name inside the trigger's condition keeps its colons. Reuse an existing one with the same event name instead of creating it.
 
 | Trigger name | Event name | Extra condition | Used by |
 |---|---|---|---|
 | `EA - Trigger - Product Viewed` | `Product Viewed` | — | all |
 | `EA - Trigger - Product Added` | `Product Added` | — | all |
-| `EA - Trigger - checkout::started` | `checkout::started` | — | all |
+| `EA - Trigger - checkout started` | `checkout::started` | — | all |
 | `EA - Trigger - Order Completed` | `Order Completed` | `{{EA - Core - salla_order_id}}` matches RegEx `^\d+$` | all |
 | `EA - Trigger - Products Searched` | `Products Searched` | — | Meta, TikTok, Snap |
 | `EA - Trigger - Product Added to Wishlist` | `Product Added to Wishlist` | `{{EA - Core - salla_success}}` equals `true` | Meta, TikTok, Snap |
-| `EA - Trigger - auth::logged.in` | `auth::logged.in` | `{{EA - Core - salla_success}}` equals `true` | Snap |
+| `EA - Trigger - auth logged.in` | `auth::logged.in` | `{{EA - Core - salla_success}}` equals `true` | Snap |
 | `EA - Trigger - impressions` | `impressions` | — | Snap |
-| *CONDITIONAL* `EA - Trigger - salla-bought-together::product.added` | `salla-bought-together::product.added` | — | only if the bought-together check fails |
+| *CONDITIONAL* `EA - Trigger - salla-bought-together product.added` | `salla-bought-together::product.added` | — | only if the bought-together check fails |
 
 Two filter patterns:
 
@@ -418,7 +418,7 @@ Empty the test cart afterwards. If you can't run the browser test, say so in the
 1. **Never publish. Never create a container version.** Build, verify, report, stop.
 2. **Never create a trigger or variable that already exists.** List first, reuse.
 3. **Never rename a pre-existing tag, trigger or variable.**
-4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; platform variables `EA - Meta Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>`; folders `EA - Meta Pixel` and `EA - Core`.
+4. **Naming:** tags `EA - Meta Pixel - <MetaEventName>`; platform variables `EA - Meta Pixel - <snake_case>`; shared Salla variables `EA - Core - salla_<snake_case>`; new triggers `EA - Trigger - <dataLayer event name>` (`::` written as a space); folders `EA - Meta Pixel` and `EA - Core`.
 5. **Pixel ID lives only in the constant `EA - Meta Pixel - pixel_id`.**
 6. **Set `parentFolderId` at creation time** on every tag, variable and trigger. Meta-specific → `EA - Meta Pixel`; Salla foundation → `EA - Core`.
 7. Every entity gets a `notes` value.
@@ -490,7 +490,7 @@ function() {
 
 ### Step 8 — Tags
 
-In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>`), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
+In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>` (`::` written as a space)), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
 
 Every tag: `type` = template ID from Step 3, `parentFolderId` = Meta folder. Base parameter block:
 
