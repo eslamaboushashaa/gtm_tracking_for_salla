@@ -6,7 +6,7 @@ For each enabled platform read the matching implementation reference. Use the cu
 
 [chatgpt](../chatgpt/client-side/skill/chatgpt-ads-pixel-gtm-salla/reference.md) · [ga4](../ga4/client-side/skill/ga4-gtm-salla/reference.md) · [google-ads](../google-ads/client-side/skill/google-ads-gtm-salla/reference.md) · [meta](../meta/client-side/skill/meta-pixel-gtm-salla/reference.md) · [snapchat](../snapchat/client-side/skill/snap-pixel-gtm-salla/reference.md) · [tiktok](../tiktok/client-side/skill/tiktok-pixel-gtm-salla/reference.md)
 
-Every check starts as untested. Record configuration, observed traffic and platform receipt separately.
+Read [Master instructions](../MASTER.md) first. Record the selected source and suffix per action, plus the installed template versions. Every check starts as untested. Separate configuration, observed traffic and platform receipt.
 
 ## Three verdicts
 
@@ -15,7 +15,7 @@ A high match quality score does not show that tracking is correct. A purchase se
 | Verdict | Question | Decided by |
 |---|---|---|
 | 1. The event is correct | Right event name, values, types, products and customer data in the form each platform expects | Parameter checks, [customer data checks](#customer-data-plain-to-the-server-hashed-to-the-platform) |
-| 2. It arrived once | One browser event and one server event per action per destination, merged by the platform | Event coverage, regression fixtures, [server-side builds](#server-side-builds) |
+| 2. It arrived once | One logical delivery per intended route. Validate deduplication on paired social channels and one forwarding/conversion route on Google. | Event coverage, fixtures, server checks |
 | 3. It matches Salla | Every Salla order that should count is a purchase in each destination, once, and no purchase exists without an order | [Reconcile against Salla orders](#reconcile-against-salla-orders) |
 
 Report each verdict as PASS, FAIL, BLOCKED or UNTESTED per destination. Match quality is recorded beside them, never instead of them.
@@ -26,13 +26,13 @@ These limits are this repo's rule, not a figure published by any platform. They 
 
 | Measure | Limit |
 |---|---|
-| Salla orders that count and have exactly one purchase on the destination's server route | 95% or more |
-| Purchases carrying the email, of the orders where Salla holds an email | 95% or more |
-| Purchases carrying the phone, of the orders where Salla holds a phone | 95% or more |
+| Eligible Salla orders with exactly one purchase on the intended destination route | 95% or more |
+| Email carried when available, verified for the buyer and permitted for that destination | 95% or more |
+| Phone carried when available, verified for the buyer and permitted for that destination | 95% or more |
 | Orders with more than one purchase on the same route | 0 |
 | Purchases with no Salla order | 0 |
 
-Below a limit the verdict is FAIL, with the cause of every missing order recorded. A field Salla does not hold is not a miss.
+Below a limit the verdict is FAIL. Report denominators alongside all exclusions, including unavailable data and withheld permission. A zero denominator is N/A. Never treat withheld permission as permission to improve coverage. Keep order loss, value errors and matching quality separate.
 
 ## Choose the routes
 
@@ -41,6 +41,8 @@ Below a limit the verdict is FAIL, with the cause of every missing order recorde
 | GA4 | Browser Google tag sends the event to the tagging server. Its GA4 client claims the request. One server GA4 tag forwards it to the intended stream. | Check native integrations, automatic page views, hard-coded tags and custom events. Google recommends separate properties for parallel comparisons. Purchase transaction IDs protect purchases, with no general guarantee for cart and page events. |
 | Google Ads | One intended conversion per configured action, with the correct conversion ID and label. A browser Google tag and linker can support the server route. | Google recommends removing equivalent browser conversion tags after server validation. Matching transaction IDs deduplicate within the same conversion action. Check whether a GA4 import and a native purchase are both primary for the same goal. |
 | Meta | One Pixel event and one CAPI event for each action configured for both. | Same dataset, exactly matching event names and Pixel eventID = CAPI event_id. Use a new ID for each distinct action. Preserve the ID for retries. Check deduplication in Events Manager. |
+| Snap | Pair supported actions only. LIST_VIEW and LOGIN are browser-only in this workflow. | Compare client_dedup_id and event_id plus transaction_id and custom_data.order_id for PURCHASE. Verify the validation endpoint. |
+| TikTok | Match browser and server event names exactly. An ID-less page stays web-only. | Confirm event_id, content_ids and feed type. Test automatic identify and _gtmeec-tt recovery. |
 
 Google also documents multi-source measurement for eligible setups using separate uploads and transaction IDs. Verify eligibility and the source type before relying on it. Ordinary duplicate web and server tags do not establish that setup.
 
@@ -55,7 +57,7 @@ Google also documents multi-source measurement for eligible setups using separat
 
 ## Event coverage
 
-Use the actual configured trigger inventory. For each row also test an action that should leave the trigger inactive.
+Use the [five-platform matrix](../MASTER.md#event-mapping-matrix). For each configured row test an action that should remain inactive. Repeat a decorated push, an undecorated push and a competing native push for the same order. Only the configured producer may pass. Confirm the actual current message, not stale merged state.
 
 | Action | GA4 if implemented | Meta if implemented | Check |
 |---|---|---|---|
@@ -90,16 +92,16 @@ Inspect the Data Tag request in the browser Network panel and the incoming reque
 
 | Check | Pass |
 |---|---|
-| Customer fields are plain text | `email_address`, `phone_number`, names and `user_id` are readable values. None is a 64-character hex string. Exception: a first or last name Salla supplied already hashed on the thank-you page. |
+| Current authorized identity | Verify the fields on the selected transport and the binding to the current customer or guest order. Keep explicit, tested pre-hashed fallbacks separate. |
 | Each field is already clean | Email trimmed and lowercase. Phone with country code and no local leading zero: `+966500000000`, never `0500000000`. Names lowercase without punctuation. Country two lowercase letters. |
 | Nothing is invented | A field Salla does not have is absent. No empty string, `undefined`, `null` or guest token is sent. |
 | Same customer on both routes | The browser pixel's matching fields and the Data Tag rows of the same event describe the same customer. |
 
-A value hashed in the browser fails this hop even when the hash is correct: a hash is frozen in one platform's form and the server cannot re-format it for the others.
+Reject a digest in a plain-only field. Allow documented destination-specific pre-hashed input only when its original form, order binding and absence of double hashing are verified.
 
 ### Hop 2 — tagging server to the platform
 
-In server Preview open the outgoing request of each platform tag. Take the form that platform expects, hash it yourself, and compare with the value in the request.
+Where hashes are visible, compare the outgoing value with the expected synthetic digest. Encrypted Google Ads transport can hide the final digest. Verify input, configuration and Ads diagnostics separately. Do not fail solely because a digest is unreadable.
 
 | Platform | Form to hash for the test mobile | Expected SHA-256 |
 |---|---|---|
@@ -120,7 +122,7 @@ printf '%s' '+966500000000' | shasum -a 256
 | No wrong-form hash | No request carries `cd307e5003fc32a932eaaf8b0d45f66e94da4de7a553eda35194316923d6eed0`, the hash of the local form `0500000000`. No platform receives the other platform's phone hash. |
 | Hashed once | The value is not a hash of a hash, and not `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, the hash of an empty string. |
 | Not hashed where forbidden | `fbp`, `fbc`, click IDs, IP address and user agent are sent as they are. |
-| Nothing reaches GA4 | No customer field, plain or hashed, is in a GA4 request. |
+| GA4 isolation | No advertising match data in Analytics output. Only the currently authenticated user_id is allowed. Send null on logout. |
 
 A platform that hashes inside its own endpoint may show the plain value in the outgoing request. Record which side hashes, and confirm the plain value is in that platform's form.
 
@@ -128,7 +130,7 @@ A platform that hashes inside its own endpoint may show the plain value in the o
 
 Fill one table per ad platform from Preview. One row per event, one column group per visitor type. Write the fields that arrived at the platform request.
 
-| Event | Signed-in customer | Returning visitor, signed out (stored identity) | Guest who never identified |
+| Event | Signed-in customer | Signed out, independently confirmed same person | Unconfirmed visitor |
 |---|---|---|---|
 | PageView | em, ph, fn, ln, external_id, country | em, ph | none |
 | ViewContent | | | |
@@ -136,7 +138,7 @@ Fill one table per ad platform from Preview. One row per event, one column group
 | InitiateCheckout | | | |
 | Purchase | | | |
 
-The first row is an example of the expected shape, not a result. A guest who never identified has no customer data, and an empty cell there is correct. A signed-in customer or a returning identified visitor with an empty cell is a FAIL: Salla had the value and it was lost on the way. After release, read the same picture from each platform's per-event parameter coverage and record it with the capture date.
+The first row is illustrative. Check only eligible fields. A guest order may contain the guest buyer's own current-order data. Unverified post-logout activity must not recover any past customer. Recheck grant, withdrawal, account change, expiry and partial profiles in both browser and server. Fail any cross-person field.
 
 ## Salla purchase and checkout checks
 
@@ -285,9 +287,19 @@ Recommend HOLD when verdict 1 or 2 is FAIL, BLOCKED or UNTESTED for a key event,
 
 When the store has a server container, also run the verification list in [`server-side-core/foundation.md`](../server-side-core/foundation.md) (section 14) and the platform checks in each server-side `reference.md`: [meta](../meta/server-side/skill/meta-capi-sgtm-salla/reference.md) · [tiktok](../tiktok/server-side/skill/tiktok-events-api-sgtm-salla/reference.md) · [snapchat](../snapchat/server-side/skill/snap-capi-sgtm-salla/reference.md) · [ga4](../ga4/server-side/skill/ga4-sgtm-salla/reference.md) · [google-ads](../google-ads/server-side/skill/google-ads-sgtm-salla/reference.md). The four results that decide whether a server build is correct:
 
-1. **Identity** reaches every event of an identified customer, including an anonymous visit after sign-out, and no guest token is sent as `external_id`.
-2. **Event ID**: the browser request and the server request of the same action carry the same ID and the platform's same event name, and the platform's own tool shows the pair as deduplicated.
-3. **One source**: one browser event and one server event per action per platform. No native Salla integration, Meta-enabled Conversions API, second GTM load or theme script on the same ID.
-4. **Purchase**: one per order on every route, same order identifier on the browser route and the webhook route, value on the agreed basis.
+1. **Identity**. Test A signed in, A signed out with fresh same-person proof, unknown guest, guest purchase and B without a phone. Continue advertising for authorized confirmed A only. No A fields on B or unknown visitors. Inspect automatic reads and server cookies. GA4 clears user_id at logout.
+2. **Event IDs**. Verify matching names and IDs on paired social destinations. Verify Analytics forwarding and Ads transaction IDs independently.
+3. **One source**. Map one producer per action, suffix and route. Confirm all active app, theme, gateway and GTM integrations with actual traffic.
+4. **Purchase**. Reconcile every eligible order per destination. Test simultaneous web and webhook delivery, timeout after send, retry after failure, a delayed payment and no thank-you page.
 
 Also required before sign-off: the browser checks of foundation section 14 (Safari on iOS, the Instagram, TikTok and Snapchat in-app browsers, an ad blocker), and a named owner and schedule for the monitoring of foundation section 15. An audit that stops at publication has not checked that the build keeps working.
+
+## Post-release monitoring
+
+Record release time, previous versions, source flags, destination set and revenue basis. Start each comparison at a known boundary in the store time zone. Keep operational evidence private. Use only aggregate counts in this report.
+
+| When | Evidence | Decision |
+|---|---|---|
+| First verified transactions | Order join, payment status, channel ownership, store and currency, amount and item IDs | Escalate wrong accounts, wrong people or unintended deliveries immediately. Prepare rollback to the last verified versions. Never roll back or publish automatically. |
+| Daily for two weeks, then weekly | Per action and route compare received, accepted, rejected, pending, unique and missing orders, total amounts and new diagnostics. Compare like weekdays and split by source and payment method. | Investigate zero or doubled volume, two senders, timeouts and retry backlogs. Distinguish attribution from delivery. |
+| Weekly and after a template, app or theme change | Run the local suite and the full synthetic journey. Check match keys for eligible purchases, EMQ, deduplication, latency and receipt evidence separately. | Reopen any unverified verdict. Report changes, affected scope, owner and next check. Never promise a score. |

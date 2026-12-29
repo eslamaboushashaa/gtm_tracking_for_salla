@@ -5,6 +5,8 @@ description: Use when asked to install, set up, improve or audit the Meta Conver
 
 # Meta Conversions API via server GTM — Salla stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt) completely, then `reference.md`. The foundation defines the transport, the identity variable, customer-data persistence, the event ID and the single-source rule. This skill adds only what is specific to Meta.
@@ -47,7 +49,7 @@ The client-side Meta skill must be built first. This skill then changes it as th
 2. Single-source check (foundation section 12). A native Salla Meta integration, a theme `fbq`, a second GTM load or a Meta-enabled Conversions API on the dataset means double counting: stop and report.
 3. Read the installed templates' real tag types: Data Tag and Meta Pixel (web), Facebook Conversion API and Data Client (server). Ask the owner to install any that is missing.
 4. Audit existing triggers, variables, tags, clients and transformations in both containers. Reuse by path and by purpose.
-5. Web: build or update the identity variable and its accessors, the stored identity, the event ID, the identity-ready triggers and the seven Data Tags (foundation sections 3, 4, 7, 9). Update the seven Meta Pixel tags (foundation section 11).
+5. Web: use verified identity, event IDs and shared triggers. Build the Data Tags only for observed actions. Bind permitted matching fields to the same current snapshot.
 6. Server: Data Client, Event Data variables, location variables, triggers, then the seven tags (`reference.md`).
 7. Verify: compile both workspaces, run the foundation's section 14 and this reference's Meta checks. Report and stop.
 
@@ -55,7 +57,7 @@ The client-side Meta skill must be built first. This skill then changes it as th
 
 1. **Never publish and never create a container version.**
 2. **Same event name and same event ID** on the Pixel tag and the Conversions API tag of each event. Purchase uses the order ID.
-3. **Customer data on every event**, from the identity variable, with persistence (foundation section 4) and Event Enhancement on.
+3. **Matching is on by default** for verified, eligible actions. Automatic cookie recovery needs its own isolation check (foundation section 4).
 4. **No row in the tag's user-data table may resolve to an empty value.** In this template an empty row erases the value the tag found or restored by itself.
 5. **No `fbc` or `fbp` rows.** The tag reads and builds them.
 6. **Never fabricate `fbc`, never send a guest token as `external_id`, never send a hash of an empty string.**

@@ -5,6 +5,8 @@ description: Use when asked to route, set up or audit Google Analytics 4 for a S
 
 # GA4 through server GTM — Salla stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt), then `reference.md`. GA4 does not use the Data Tag transport: the web Google tag sends its hits to the tagging server, a GA4 client claims them, and one server tag forwards them. The foundation still governs identity, the purchase rules, consent and the single-source rule.

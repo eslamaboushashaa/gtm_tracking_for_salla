@@ -5,6 +5,8 @@ description: Use when asked to install, set up or audit Google Ads conversion tr
 
 # Google Ads through server GTM — Salla stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt), then `reference.md`. Google Ads server tags run from the GA4 hits the server container already receives; build the GA4 server-side skill first. The client-side Google Ads skill (`google-ads-gtm-salla`) defines the conversion actions and the revenue policy. This skill covers the server tags and enhanced conversions. Never publish.
@@ -18,16 +20,16 @@ Google Ads conversion ID ..... <digits>
 Conversion label per action .. <purchase, and any secondary actions>
 GA4 measurement ID ........... <G-XXXXXXXXXX>
 Purchase value basis ......... <net merchandise | paid total>
-Enhanced conversions ......... accepted in the Ads account by the owner
+Enhanced conversions ......... optional, only for an eligible approved account
 ```
 
-If any is missing: ask for it and **stop**.
+Resolve required inputs first. Missing EC approval disables only EC. The base conversion can proceed if eligible.
 
 ## What gets built
 
 | Server entity | Type | Fires on |
 |---|---|---|
-| `EA - Google Ads - Conversion Linker` | Conversion Linker | every GA4 client hit |
+| `EA - Google Ads - Conversion Linker` | Conversion Linker | each permitted hit for the selected GA4 stream |
 | `EA - Google Ads - Purchase` | Google Ads Conversion Tracking | GA4 `purchase` |
 | optional secondary actions (`BeginCheckout`, `ViewItem`) | Google Ads Conversion Tracking | their GA4 events |
 

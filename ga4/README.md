@@ -1,5 +1,7 @@
 # GA4 for Salla
 
+Read [Master instructions](../MASTER.md) first. Select Stape ecommerce by default. Native Salla names and paths below apply only to the native adapter. Verify the actual store before creating any trigger.
+
 | Route | Folder | What it builds |
 |---|---|---|
 | Client-side (web GTM) | [`client-side/`](client-side/) | GA4 tags in the browser |

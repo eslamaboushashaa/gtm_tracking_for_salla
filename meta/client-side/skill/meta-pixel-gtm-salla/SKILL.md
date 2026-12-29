@@ -5,15 +5,17 @@ description: Use when asked to install, set up or audit the Meta (Facebook) Pixe
 
 # Meta Pixel via GTM — Salla Stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
 
-Apply the **Payload and privacy checks** in the reference before using any example. Omit matching fields by default. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+Apply the **Payload and privacy checks** in the reference before using any example. Advertising matching is ON by default for eligible actions. Check ownership and destination permission before reading any identity. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
 
 ## Overview
 
-Verify this sample workflow against the current store: seven Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
+Verify this sample workflow against the current store: eligible Meta Pixel tags on the facebook "Meta Pixel" gallery template, each fed by exactly one Salla event. Confirm the mappings from Preview.
 
 The Salla dataLayer, the shared `EA - Core` foundation, every GTM payload and the post-publish checklist live in `reference.md` (the REFERENCE section below if this is a pasted prompt). Read it before Step 1.
 
@@ -29,7 +31,7 @@ If any is missing: ask for it and **stop**. No GTM reads, no browsing.
 
 ## What gets built
 
-| Tag | Meta event | Salla dataLayer event | Data |
+| Tag | Meta event | Native adapter event | Data |
 |---|---|---|---|
 | `EA - Meta Pixel - PageView` | PageView | All Pages (`2147479553`) | — |
 | `EA - Meta Pixel - ViewContent` | ViewContent | `Product Viewed` | full |
@@ -47,7 +49,7 @@ Defaults for the sample store
 - Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - Keep `optInMetaCAPI` false and bind consent to the approved store policy.
 - AddToWishlist carries no product data. Never fill it from `0.id`.
-- **No payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
+- **Native sample without a verified payment-info event.** Salla pushes `payments::apple-pay.start-transaction` only for Apple Pay's "Pay now"; card and mada payments send nothing. AddPaymentInfo built on it would count a fraction of payments, so it is deliberately not built.
 
 ## Workflow
 
@@ -75,7 +77,7 @@ Follow `reference.md` → **PROCEDURE**, Steps 1–10, in order:
 | Mistake | What actually happens |
 |---|---|
 | Tag `type` guessed as `cvt_<containerId>_<templateId>` | `400 Unknown entity type`. The type is the template's own ID from `___INFO___` (currently `cvt_5RM3Q`). |
-| Purchase also on `purchase` or `mobile::order.placed` | Every order counted two or more times. `Order Completed` is the only source. |
+| Purchase also on `purchase` or `mobile::order.placed` | Every order counted two or more times. On native builds select Order Completed alone. On Stape select the verified purchase push alone. |
 | AddToCart value from `0.value` | It is left over from `Product Viewed`. Use `EA - Core - salla_add_to_cart_value` (price × quantity). |
 | AddToCart currency from the push | `Product Added` has none. `EA - Core - salla_currency` falls back to the store currency. |
 | Leaving `optInMetaCAPI` at its default | It defaults to `true` and authorises Meta to set up a Conversions API integration for the client. |

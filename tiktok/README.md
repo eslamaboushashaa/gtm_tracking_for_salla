@@ -1,5 +1,7 @@
 # TikTok Pixel via GTM — Salla
 
+Read [Master instructions](../MASTER.md) first. Select Stape ecommerce by default. Native Salla names and paths below apply only to the native adapter. Verify the actual store before creating any trigger.
+
 | Route | Folder | What it builds |
 |---|---|---|
 | Client-side (web GTM) | [`client-side/`](client-side/) | TikTok Pixel in the browser |
@@ -11,7 +13,7 @@ A workflow that lets an LLM agent install the TikTok Pixel and its conversion ev
 
 Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
 
-| TikTok Pixel event | Salla dataLayer event |
+| TikTok Pixel event | Native adapter event |
 |---|---|
 | Pageview (base code) | every page load |
 | ViewContent | `Product Viewed` |
@@ -53,12 +55,12 @@ Then ask Claude Code to set up the TikTok Pixel for a Salla store.
 
 ## What the workflow gets right
 
-- Purchases fire only on `Order Completed` — never also on Salla's `purchase` or `mobile::order.placed` pushes, which describe the same order.
+- On the native adapter purchases fire only on `Order Completed` — never also on Salla's `purchase` or `mobile::order.placed` pushes, which describe the same order.
 - The sample ad reporting policy uses the paid amount including shipping (`0.prices.total`).
 - Add-to-cart value is price × quantity, because Salla leaves a stale `value` in the dataLayer.
 - Wishlist events are sent without product data, because Salla's push has none — never with a guessed product.
 - Nothing reads the customer's name or the Apple Pay payment token.
-- No payment-info event: Salla only signals it for Apple Pay, so it would count a fraction of payments.
+- Native sample without a verified payment-info event: Salla only signals it for Apple Pay, so it would count a fraction of payments.
 - TikTok's template does not load the pixel, so a Custom HTML base tag is built first.
 - The Purchase event name is read from the installed template (TikTok renamed CompletePayment to Purchase in May 2025).
 - With no real Pixel ID the tags are built paused, never live with a fake ID.

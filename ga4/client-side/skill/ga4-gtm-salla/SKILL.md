@@ -3,9 +3,9 @@ name: ga4-gtm-salla
 description: Build or review GA4 tracking for Salla through web and server Google Tag Manager without publishing.
 ---
 
-Read `reference.md` alongside this workflow.
-
 # GA4 through GTM for Salla
+
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
 
 Set up GA4 for a Salla store in an unpublished workspace. Read the reference before starting. For audit-only requests skip all writes and use Preview.
 
@@ -18,7 +18,7 @@ Set up GA4 for a Salla store in an unpublished workspace. Read the reference bef
 
 Resolve inputs from the approved brief and verified configuration. Stop on an account mismatch. Ask for missing decisions. Never request credentials in chat.
 
-Confirm whether the merchant needs a separate gross order total or explicitly requests a nonstandard gross purchase value. Record the agreed treatment of tax, shipping, COD fees and discounts.
+Confirm whether a separate gross order total is needed. Preserve the standard GA4 value. Record the agreed treatment of tax, shipping, COD fees and discounts.
 
 ## Workflow
 

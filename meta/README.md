@@ -1,5 +1,7 @@
 # Meta (Facebook) Pixel via GTM — Salla
 
+Read [Master instructions](../MASTER.md) first. Select Stape ecommerce by default. Native Salla names and paths below apply only to the native adapter. Verify the actual store before creating any trigger.
+
 | Route | Folder | What it builds |
 |---|---|---|
 | Client-side (web GTM) | [`client-side/`](client-side/) | Meta Pixel in the browser |
@@ -11,7 +13,7 @@ A workflow that lets an LLM agent install the Meta (Facebook) Pixel and its conv
 
 Verify this sample workflow against the current store. The agent finds the container, reuses the triggers and variables it already has, builds the tags in a separate GTM workspace, verifies them, and stops. It never publishes.
 
-| Meta Pixel event | Salla dataLayer event |
+| Meta Pixel event | Native adapter event |
 |---|---|
 | PageView | every page load |
 | ViewContent | `Product Viewed` |
@@ -53,12 +55,12 @@ Then ask Claude Code to set up the Meta Pixel for a Salla store.
 
 ## What the workflow gets right
 
-- Purchases fire only on `Order Completed` — never also on Salla's `purchase` or `mobile::order.placed` pushes, which describe the same order.
+- On the native adapter purchases fire only on `Order Completed` — never also on Salla's `purchase` or `mobile::order.placed` pushes, which describe the same order.
 - The sample ad reporting policy uses the paid amount including shipping (`0.prices.total`).
 - Add-to-cart value is price × quantity, because Salla leaves a stale `value` in the dataLayer.
 - Wishlist events are sent without product data, because Salla's push has none — never with a guessed product.
 - Nothing reads the customer's name or the Apple Pay payment token.
-- No payment-info event: Salla only signals it for Apple Pay, so it would count a fraction of payments.
+- Native sample without a verified payment-info event: Salla only signals it for Apple Pay, so it would count a fraction of payments.
 - Matching data goes on every event, not only Purchase, once the store's consent policy allows it: email, phone, first name, last name and `external_id` from the shared identity variable in `server-side-core/foundation.md`. Follow the reference checks.
 - `optInMetaCAPI` is always off, so Meta is never authorised to set up a Conversions API integration on the client's behalf.
 - Purchase carries `eventId` = order ID for later Conversions API deduplication.
