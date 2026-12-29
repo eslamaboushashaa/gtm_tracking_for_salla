@@ -31,7 +31,7 @@ Purchase carries, besides the ecommerce parameters, two things for Google Ads th
 
 ## Server container
 
-**Client `GA4`** (`gaaw_client`):
+**Client `GA4`** (`gaaw_client`). Priority 0, below the Data Client's 10 (foundation 9.2):
 
 ```json
 {

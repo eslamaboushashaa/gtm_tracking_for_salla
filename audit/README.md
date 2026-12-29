@@ -69,7 +69,8 @@ Use the [five-platform matrix](../MASTER.md#event-mapping-matrix). For each conf
 | Add or remove units | add_to_cart, remove_from_cart | AddToCart on add | Quantity and value reflect the change, including repeated add of the same SKU |
 | Open cart | view_cart | As configured | Entire cart including multiple different items |
 | Enter checkout | begin_checkout | InitiateCheckout | Correct cart, currency, coupon and unit count. Check failed navigation |
-| Submit shipping or payment selection | add_shipping_info, add_payment_info | AddPaymentInfo for payment | Correct step, no sensitive payment details |
+| Apply a coupon in the cart, then a refused code | apply_coupon | — | One event for the accepted code with amount and free shipping. Nothing for the refused code |
+| Shipping and payment steps inside Salla's checkout page | none | none | A tag for these steps is a FAIL: GTM does not run there. Check `payment_type` and `free_shipping` on purchase instead |
 | Complete approved test purchase | purchase | Purchase | One confirmed order, consistent ID, totals, tax and shipping. Check reload and failed checkout |
 
 ## Parameter checks
