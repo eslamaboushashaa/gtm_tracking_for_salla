@@ -203,7 +203,7 @@ Triggers — type Custom Event, event name **equals**, case-sensitive:
 |---|---|---|
 | `EA - Trigger - Product Viewed` | `Product Viewed` | — |
 | `EA - Trigger - Product Added` | `Product Added` | — |
-| `EA - Trigger - checkout::started` | `checkout::started` | — |
+| `EA - Trigger - checkout started` | `checkout::started` | — |
 | `EA - Trigger - Order Completed` | `Order Completed` | `{{EA - Core - salla_order_id}}` matches RegEx `^\d+$` |
 
 ## 4. OpenAI variables (folder `EA - OpenAI`) — ES5 only

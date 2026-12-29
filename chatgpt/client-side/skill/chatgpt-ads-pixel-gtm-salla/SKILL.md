@@ -65,7 +65,7 @@ List workspaces, folders, triggers, variables and tags. Tag and template lists c
 | Tags | `EA - OpenAI - init + page_viewed`, `EA - OpenAI - contents_viewed`, `EA - OpenAI - items_added`, `EA - OpenAI - checkout_started`, `EA - OpenAI - order_created` |
 | OpenAI variables | `EA - OpenAI - pixel_id`, `EA - OpenAI - minor_unit_factor`, `EA - OpenAI - product_amount`, … |
 | Shared Salla variables | `EA - Core - salla_product_id`, `EA - Core - salla_currency`, … |
-| New triggers (only if none existed) | `EA - Trigger - <Salla event name>` |
+| New triggers (only if none existed) | `EA - Trigger - <Salla event name>` (`::` written as a space) |
 | Folders / workspace | `EA - Core`, `EA - OpenAI` / `EA - OpenAI Pixel` |
 
 Tag settings:
