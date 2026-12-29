@@ -86,8 +86,8 @@ const receipt={id:'TEST-0042',eligible:true,reconciled:true,net:196,paidTotal:20
   currency:'SAR',minorDigits:2,sourceBasis:'paid'};
 test('every observed Stape matrix action supports either decoration mode without native duplication', () => {
   const rows = read('MASTER.md').split('\n').filter(x=>x.startsWith('| ')).map(x=>x.split('|').map(y=>y.trim()));
-  const actions=rows.filter(x=>/^(view_collection|view_item|view_cart|add_to_cart|remove_from_cart|begin_checkout|add_payment_info|purchase)$/.test(x[2]));
-  assert.equal(actions.length,8);
+  const actions=rows.filter(x=>/^(view_collection|view_item|view_cart|add_to_cart|remove_from_cart|begin_checkout|purchase)$/.test(x[2]));
+  assert.equal(actions.length,7);
   for (const [,action,stape,native] of actions) {
     for(const decorated of [true,false]) {
       const m={action,stape,native};
@@ -145,6 +145,15 @@ test('a real zero stays zero even with items', () => {
   const d=stapePurchase(cfg,free,{...receipt,net:0,paidTotal:0});
   assert.equal(d.value,0);
   assert.equal(d.ads_value,0);
+});
+test('no tag is specified for a step inside the checkout page, and coupons go to GA4', () => {
+  const rows = read('MASTER.md').split('\n').filter(x=>x.startsWith('| '));
+  assert.equal(rows.filter(x=>/shipping_info|payment_info|AddPaymentInfo|ADD_BILLING/.test(x)).length,0);
+  assert.equal(rows.filter(x=>/^\| Coupon \|.*Coupon Applied\*.*apply_coupon/.test(x)).length,1);
+});
+test('the Data Client is asked before the GA4 client', () => {
+  assert.match(read('server-side-core/foundation.md'),/"priority": 10,/);
+  assert.match(read('ga4/server-side/skill/ga4-sgtm-salla/reference.md'),/Priority 0/);
 });
 test('all ten prompts carry one current contract with no legacy defaults', () => {
   for (const [platform,name] of Object.entries({meta:['meta-pixel','meta-capi'],

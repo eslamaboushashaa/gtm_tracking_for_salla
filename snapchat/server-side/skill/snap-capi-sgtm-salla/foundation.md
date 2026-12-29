@@ -70,7 +70,7 @@ The app loads `https://salla.stapecdn.com/snippet.js` and exposes its settings a
 | `send_webhooks_to_server_gtm_container`, `purchase_webhook`, `refund_webhook` | The app forwards Salla order webhooks to the server container. |
 | `customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName` | The signed-in customer. Empty for a guest. |
 
-Events the app pushes when `add_ecommerce_data_layer_events` is true: `view_collection`, `view_item`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`, `add_payment_info`, `purchase` (each with `_stape` appended when the suffix setting is on). Each has a GA4-style `ecommerce` object (`currency`, `value`, `items[]` with `item_id`, `item_name`, `price`, `quantity`), `ecomm_pagetype`, `cart_state`, and:
+Events the app pushes when `add_ecommerce_data_layer_events` is true: `view_collection`, `view_item`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`, `add_payment_info`, `purchase` (each with `_stape` appended when the suffix setting is on). Do not build on `add_payment_info`: that step is inside Salla's checkout page, where GTM does not run. Each has a GA4-style `ecommerce` object (`currency`, `value`, `items[]` with `item_id`, `item_name`, `price`, `quantity`), `ecomm_pagetype`, `cart_state`, and:
 
 ```js
 user_data: {
@@ -555,8 +555,11 @@ Parameters [seen on a working build]:
 
 Template: Stape **Data Client** (`stape-io/data-client`). Client name exactly `Data Client`: every server trigger filters on it.
 
+**Priority: Data Client 10, GA4 client 0.** Whenever the container has two clients, give the Data Client the higher number. The server asks clients in order of priority, highest first, and the first one that claims the request wins. Set the client's own *Priority* field (`priority` in the API), not a parameter.
+
 ```json
 {
+  "priority": 10,
   "path": [{"path": "/data"}],
   "generateClientId": true,
   "prolongCookies": true,

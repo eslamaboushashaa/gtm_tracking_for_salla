@@ -93,14 +93,15 @@ The source columns contain candidate raw pushes. A dash means no default. An ast
 | Add | add_to_cart | Product Added | AddToCart | ADD_CART | AddToCart | add_to_cart | — |
 | Remove | remove_from_cart | removedFromCart* | — | — | — | remove_from_cart | — |
 | Checkout | begin_checkout | checkout::started* | InitiateCheckout | START_CHECKOUT | InitiateCheckout | begin_checkout | Begin checkout* |
-| Shipping | — | confirmed step* | — | — | — | add_shipping_info | — |
-| Payment | add_payment_info | confirmed step* | AddPaymentInfo* | ADD_BILLING* | AddPaymentInfo* | add_payment_info | — |
+| Coupon | — | Coupon Applied* | — | — | — | apply_coupon | — |
 | Purchase | purchase | Order Completed | Purchase | PURCHASE | Purchase | purchase | Purchase |
 | Refund | webhook* | confirmed refund* | — | — | — | refund | adjustment* |
 | Login | — | auth::logged.in* | — | LOGIN* | — | login | — |
 | Sign-up | — | confirmed new account* | CompleteRegistration* | SIGN_UP* | CompleteRegistration* | sign_up | — |
 
 - Confirmed steps, routes and webhooks are semantic labels, not literal GTM event names. The built-in Stape list above reflects the observed app version. Capture any additional store event or custom action in the same table before activation. Search, Wishlist and Login are **always built**, from Salla's own events, on both sources: the Stape app has no event for them. Keep the success condition on Wishlist and Login. LIST_VIEW and LOGIN are browser-only in the supplied Snap workflow. Additional social rows require explicit platform mappings and tests. An ID-less TikTok page stays browser-only.
+- **Never build a tag for a step inside Salla's checkout page**: no `add_shipping_info`, `add_payment_info`, AddPaymentInfo or ADD_BILLING. GTM does not run there, so the event would never fire or would count a fraction of orders. Report the payment method and free shipping as parameters of `purchase` (GA4 reference, *Discounts, coupons and free shipping*).
+- `Coupon Applied` is sent on both sources, with `success: true` only. It covers coupons entered in the cart, not on the checkout page.
 - If raw names overlap, prefer Stape decoration. With decoration off, require proof of the emitter and current-push structure. A stale merged ecommerce object is not proof. Never infer a checkout from cart contents alone. Ignore failed operations. Deduplicate bundle notifications by action, not by product ID.
 - Stape adapter uses the current message's `ecommerce.transaction_id`, `currency`, `value`, `tax`, `shipping` and `items[].item_id/item_name/price/quantity` **under ecommerce**. Read as a snapshot with Data Layer Variable v1 on the whole object or a verified equivalent. Bind EA - Core order ID to that transaction string. For native only, use verified `0.order_id`, `0.products`, `0.prices.*` and `0.id`. Keep leading zeroes. Match internal ID vs reference number to the webhook on a real test receipt.
 - Map item_id to the feed key, preserving variants. GA4 items keep item_id, price and quantity. Meta and Snap contents use id, item_price and quantity. TikTok uses content_id, price and quantity. Send string ID arrays and sum quantities for item counts. Derive cart changes from the action delta. Validate money as finite numbers, preserve a real zero and apply each discount once. GA4 value is net merchandise. Tax and shipping are separate. Use ads_value for a distinct Ads basis. The store must verify whether ecommerce.value includes charges before assigning either amount.
@@ -547,7 +548,7 @@ The app loads `https://salla.stapecdn.com/snippet.js` and exposes its settings a
 | `send_webhooks_to_server_gtm_container`, `purchase_webhook`, `refund_webhook` | The app forwards Salla order webhooks to the server container. |
 | `customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName` | The signed-in customer. Empty for a guest. |
 
-Events the app pushes when `add_ecommerce_data_layer_events` is true: `view_collection`, `view_item`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`, `add_payment_info`, `purchase` (each with `_stape` appended when the suffix setting is on). Each has a GA4-style `ecommerce` object (`currency`, `value`, `items[]` with `item_id`, `item_name`, `price`, `quantity`), `ecomm_pagetype`, `cart_state`, and:
+Events the app pushes when `add_ecommerce_data_layer_events` is true: `view_collection`, `view_item`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`, `add_payment_info`, `purchase` (each with `_stape` appended when the suffix setting is on). Do not build on `add_payment_info`: that step is inside Salla's checkout page, where GTM does not run. Each has a GA4-style `ecommerce` object (`currency`, `value`, `items[]` with `item_id`, `item_name`, `price`, `quantity`), `ecomm_pagetype`, `cart_state`, and:
 
 ```js
 user_data: {
@@ -1032,8 +1033,11 @@ Parameters [seen on a working build]:
 
 Template: Stape **Data Client** (`stape-io/data-client`). Client name exactly `Data Client`: every server trigger filters on it.
 
+**Priority: Data Client 10, GA4 client 0.** Whenever the container has two clients, give the Data Client the higher number. The server asks clients in order of priority, highest first, and the first one that claims the request wins. Set the client's own *Priority* field (`priority` in the API), not a parameter.
+
 ```json
 {
+  "priority": 10,
   "path": [{"path": "/data"}],
   "generateClientId": true,
   "prolongCookies": true,

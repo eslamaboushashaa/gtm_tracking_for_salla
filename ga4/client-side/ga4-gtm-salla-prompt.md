@@ -54,14 +54,15 @@ The source columns contain candidate raw pushes. A dash means no default. An ast
 | Add | add_to_cart | Product Added | AddToCart | ADD_CART | AddToCart | add_to_cart | — |
 | Remove | remove_from_cart | removedFromCart* | — | — | — | remove_from_cart | — |
 | Checkout | begin_checkout | checkout::started* | InitiateCheckout | START_CHECKOUT | InitiateCheckout | begin_checkout | Begin checkout* |
-| Shipping | — | confirmed step* | — | — | — | add_shipping_info | — |
-| Payment | add_payment_info | confirmed step* | AddPaymentInfo* | ADD_BILLING* | AddPaymentInfo* | add_payment_info | — |
+| Coupon | — | Coupon Applied* | — | — | — | apply_coupon | — |
 | Purchase | purchase | Order Completed | Purchase | PURCHASE | Purchase | purchase | Purchase |
 | Refund | webhook* | confirmed refund* | — | — | — | refund | adjustment* |
 | Login | — | auth::logged.in* | — | LOGIN* | — | login | — |
 | Sign-up | — | confirmed new account* | CompleteRegistration* | SIGN_UP* | CompleteRegistration* | sign_up | — |
 
 - Confirmed steps, routes and webhooks are semantic labels, not literal GTM event names. The built-in Stape list above reflects the observed app version. Capture any additional store event or custom action in the same table before activation. Search, Wishlist and Login are **always built**, from Salla's own events, on both sources: the Stape app has no event for them. Keep the success condition on Wishlist and Login. LIST_VIEW and LOGIN are browser-only in the supplied Snap workflow. Additional social rows require explicit platform mappings and tests. An ID-less TikTok page stays browser-only.
+- **Never build a tag for a step inside Salla's checkout page**: no `add_shipping_info`, `add_payment_info`, AddPaymentInfo or ADD_BILLING. GTM does not run there, so the event would never fire or would count a fraction of orders. Report the payment method and free shipping as parameters of `purchase` (GA4 reference, *Discounts, coupons and free shipping*).
+- `Coupon Applied` is sent on both sources, with `success: true` only. It covers coupons entered in the cart, not on the checkout page.
 - If raw names overlap, prefer Stape decoration. With decoration off, require proof of the emitter and current-push structure. A stale merged ecommerce object is not proof. Never infer a checkout from cart contents alone. Ignore failed operations. Deduplicate bundle notifications by action, not by product ID.
 - Stape adapter uses the current message's `ecommerce.transaction_id`, `currency`, `value`, `tax`, `shipping` and `items[].item_id/item_name/price/quantity` **under ecommerce**. Read as a snapshot with Data Layer Variable v1 on the whole object or a verified equivalent. Bind EA - Core order ID to that transaction string. For native only, use verified `0.order_id`, `0.products`, `0.prices.*` and `0.id`. Keep leading zeroes. Match internal ID vs reference number to the webhook on a real test receipt.
 - Map item_id to the feed key, preserving variants. GA4 items keep item_id, price and quantity. Meta and Snap contents use id, item_price and quantity. TikTok uses content_id, price and quantity. Send string ID arrays and sum quantities for item counts. Derive cart changes from the action delta. Validate money as finite numbers, preserve a real zero and apply each discount once. GA4 value is net merchandise. Tax and shipping are separate. Use ads_value for a distinct Ads basis. The store must verify whether ecommerce.value includes charges before assigning either amount.
@@ -307,7 +308,7 @@ This section governs every add example below. Create `EA - Core - action_quantit
 - Use the full current cart for `view_cart` and `begin_checkout`. A Cart Viewed product's price may be a line total. Two units showing 40 on that line must contribute 40, not 80. Confirm the price basis against the cart. Use the signed change rule above for cart controls. Full deletion uses the previous line's remaining units.
 - On hosted checkout, verify a successful `cart::submitted` and next step checkout for the same attempt. Prefer an exact event ID. Raw pushes can lack GTM's ID. Test interleaved failed and successful attempts. Keep one checkout source.
 - Send actual numeric purchase tax and shipping separately. Exclude tax, shipping and COD fees from merchandise value. For a 10 unit sold for 8 use numeric price 8 and unit discount 2. Allocate a confirmed order discount once across eligible lines. Keep precision until the end and reconcile the rounded sum of price times quantity to the merchandise amount. Omit unknown discount. Coupon codes are strings.
-- Send `payment_type` with a real `add_payment_info` step. If only the receipt exposes the method, use an allowlisted purchase parameter such as `payment_type` and register an event-scoped custom dimension if needed. Never manufacture a payment step or send card details.
+- Send the payment method as an allowlisted `payment_type` parameter on purchase and register an event-scoped custom dimension. Never manufacture a payment step or send card details.
 - Check the actual GA4 GET query and POST body for db, gender, raw identifiers and contact fields. Check inherited parameters, page and referrer URLs even when server Event Data looks clean. Keep advertising data out of GA4. Investigate any intentional User-ID separately.
 
 [GA4 event reference](https://developers.google.com/analytics/devguides/collection/ga4/reference/events) · [Analytics privacy](https://support.google.com/analytics/answer/6366371)
@@ -340,7 +341,8 @@ This section governs every add example below. Create `EA - Core - action_quantit
 | Confirmed cart removal | remove_from_cart | Removed units, never remaining stock or a zero remaining quantity |
 | Cart opened | view_cart | Current cart snapshot with all lines |
 | checkout::started | begin_checkout | Join only to a verified fresh cart. The sample push has value and currency only. Flag missing items as incomplete. |
-| Confirmed shipping or payment step | add_shipping_info or add_payment_info | Current items and applicable shipping_tier or payment_type string. Apple Pay start alone cannot establish coverage. |
+| Coupon Applied, success true | apply_coupon | Code, type, amount, value after discount, free shipping and unit count. No items. See *Discounts, coupons and free shipping*. |
+| Shipping or payment step | not built | The step is inside Salla's checkout page, where GTM does not run. No add_shipping_info and no add_payment_info. |
 | Order Completed | purchase | 0.order_id, 0.products, currency, tax and shipping. Exclude duplicate purchase and mobile::order.placed pushes. |
 | Confirmed refund if in scope | refund | Original transaction_id and actual refunded lines and units for partial refunds. Keep separate partial refunds distinct. |
 
@@ -362,6 +364,34 @@ Use the [GA4 purchase definition](https://developers.google.com/analytics/devgui
 - Default example uses `value=90`, `order_total=124.2`, `shipping=12`, `cod_fee=6`, `tax=16.2`, `currency="SAR"`. Confirm whether fees and item prices already include tax before adding components. Apply a discount once. Reconcile in minor units after retaining sufficient unit-price precision.
 - Keep the paid total in `order_total`. Do not replace standard GA4 merchandise value with the gross total. Keep charges separate.
 - Apply the choice only to purchase. Leave cart actions and checkout on their own verified merchandise basis. In Preview check zero shipping, prepaid and COD orders, discounted orders, missing totals and receipt reloads. Verify the actual GET or POST at the GA4 destination and expand the transaction and both item rows in DebugView. Register custom metrics separately only if authorized and needed for reporting.
+
+### Discounts, coupons and free shipping
+
+Send these with every purchase, on both event sources. Money is on the same basis as the purchase `value`.
+
+| Parameter | Source | GA4 definition (event scope) |
+|---|---|---|
+| `coupon` | Stape `ecommerce.coupon`, native `0.coupon` | built in for purchase; custom dimension to report it on `apply_coupon` |
+| `order_discount` | Stape `ecommerce.discount_amount`, native reconciled discount | custom metric, currency |
+| `coupon_discount`, `offer_discount` | `discounts[]` of Salla's `Order Completed`. The line whose name holds the coupon code is the coupon (else `type: "normal"`); the rest are automatic offers | custom metrics, currency |
+| `offer_names` | names of those offers, joined, at most 100 characters | custom dimension |
+| `discount_rate` | order discount ÷ price before discount × 100 | custom metric, standard |
+| `free_shipping` | `yes` when shipping is 0 on an order that ships (`requires_shipping` is not false), else `no` | custom dimension |
+| `payment_type` | `payment_method` of `Order Completed`, allowlisted | custom dimension |
+| `items_quantity` | sum of units | custom metric, standard |
+
+GA4 shows a parameter in reports only after it is registered, and only from that day on. Registering is a change to the property: ask the owner first.
+
+On the Stape source `Order Completed` still arrives. Use it only to read details of the same order: match `reference_id` or `order_id` to `ecommerce.transaction_id`, and never fire a tag on it.
+
+**`apply_coupon`** fires on `Coupon Applied` with boolean `success: true`. Read the current raw push: `data.applied_coupon` (`code`, `type`, `amount`, `free_shipping`) and `data.cart` (`sub_total`, `total_discount`, `items[]`). `value` = `sub_total` − `total_discount`; `items_quantity` = sum of the units. Do not send `items`: the Google tag drops the items array from an event that is not one of GA4's own ecommerce events. A coupon typed on the checkout page is not seen, so count used coupons from purchase.
+
+Traps seen on a live store:
+
+- **Two tax bases.** The purchase push has discounts and item prices without tax. `Coupon Applied` has them with tax: the same coupon is 100.00 on one and 115.00 on the other at 15% VAT. Never compare them unconverted, and never mix a discount without tax with a value that includes it.
+- **Stape's purchase item prices are before discounts**, and `items[].discount` is 0. Spread the order discount over the lines, or GA4 item revenue is higher than the purchase value.
+- **A free order.** With a 100% coupon Salla sent the full price in `prices.total` and `total`, and 0 only in `subtotal`, with `payment_method: "free"`. A native build that reads `prices.total` reports revenue nobody paid. Also test one order with a partial coupon.
+- **Category path.** The same product is `A/B/C` on product and cart events and `A, B, C` on the order. Split it into `item_category` … `item_category5` so both match.
 
 ### Salla checkout and revenue decisions
 
