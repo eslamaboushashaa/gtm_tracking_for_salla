@@ -5,13 +5,13 @@ description: Use when asked to install, set up or audit the TikTok Pixel or TikT
 
 # TikTok Pixel via GTM — Salla Stores
 
-Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+Read `master.md` first (embedded in a pasted prompt). Its event-source question, matrix and identity rules govern this workflow. Ask the user which event source the store uses before anything else. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
 
 ## Before building or auditing
 
 For an audit, open Preview on the named workspace and skip all write steps. For a build, verify the actual store pushes, consent rules, destination ID and installed template version first. Treat the examples as fixtures. Never publish. After compilation test one action at a time, wait at least two seconds, then compare the current push, resolved types, fired and blocked tags, Network, server Preview where used and platform diagnostics. Mark missing evidence unverified.
 
-Apply the **Payload and privacy checks** in the reference before using any example. Advertising matching is ON by default for eligible actions. Check ownership and destination permission before reading any identity. Gate base and event tags on the store's approved consent state, including withdrawal. If permissions are unknown, keep the affected tags blocked. A missing banner gives no evidence of permission.
+Apply the **Payload and privacy checks** in the reference before using any example. Advertising matching is ON by default on every event. Tags fire without a consent condition unless the store runs a consent banner or the owner asks for consent handling (Master instructions).
 
 ## Overview
 

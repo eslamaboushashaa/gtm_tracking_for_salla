@@ -1,6 +1,6 @@
 # REFERENCE — GA4 through server GTM on Salla
 
-Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+Apply Master instructions first. Ask the user which event source the store uses before building: the Stape app's events or Salla's own events (Master instructions). Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
 
 Read the SERVER-SIDE FOUNDATION first. Settings below were read from a working build in December 2026.
 
@@ -27,7 +27,7 @@ One Google tag for the stream, on Initialization:
 - Page and referrer URLs are cleaned of personal data but keep click IDs and `utm_*` (foundation section 8).
 - GA4 event tags are unchanged: they inherit the route from the Google tag.
 
-When Google Ads is included, pass ads_value on purchase. Include user_data only for an eligible verified buyer with authorized enhanced conversions. Exclude these fields from the GA4 destination.
+Purchase carries, besides the ecommerce parameters, two things for Google Ads that the server strips before GA4: `user_data` (user-provided data for enhanced conversions) and `ads_value`. See the Google Ads server-side reference.
 
 ## Server container
 

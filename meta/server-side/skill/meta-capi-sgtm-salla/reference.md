@@ -1,6 +1,6 @@
 # REFERENCE — Meta Conversions API via server GTM on Salla
 
-Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+Apply Master instructions first. Ask the user which event source the store uses before building: the Stape app's events or Salla's own events (Master instructions). Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
 
 Read the SERVER-SIDE FOUNDATION first. Labels **[seen]**, **[design]** and **[decide]** mean the same here. Parameter keys below were read from a working build on the Stape Facebook Conversion API template (`stape-io/facebook-tag`, partner agent `stape-gtmss-2.1.7`, Graph API v26.0) in December 2026. Read the installed template before relying on a key.
 
@@ -80,7 +80,7 @@ Tag type: read from the installed Facebook Conversion API template (seen as `cvt
   "generateFbp": true,
   "useHttpOnlyCookie": false,
   "overrideCookieDomain": "false",
-  "enableEventEnhancement": false,
+  "enableEventEnhancement": true,
   "useOptimisticScenario": false,
   "autoMapServerEventData": true,
   "serverEventDataList": [
@@ -93,7 +93,7 @@ Tag type: read from the installed Facebook Conversion API template (seen as `cvt
   "userDataList": [],
   "autoMapCustomData": false,
   "customDataList": [],
-  "adStorageConsent": "required",
+  "adStorageConsent": "optional",
   "useAppSecretProof": false
 }
 ```
@@ -124,7 +124,7 @@ Settings explained:
 | `_fbc` | Read from the `_fbc` cookie, else Event Data. If `page_location` holds an `fbclid` different from the stored one, a new `fb.<index>.<ms>.<fbclid>` is built. No field controls this. |
 | `_fbp` | Read from the cookie, else generated when `generateFbp` is true. |
 | Cookies | `_fbc` and `_fbp` are re-written on every event: 90 days, path `/`, SameSite Lax, Secure, domain auto. |
-| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; use only verified identity from the Master contract. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
+| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; the stored identity of foundation 4.2 is plain too. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
 | IP and user agent | Automapped from Event Data `ip_override` and `user_agent`. |
 | Event ID | Automapped from `event_id`, else `transaction_id`. |
 | Event Enhancement | Stores the hashed user data in `_gtmeec` (HttpOnly, 90 days) and reuses it on later events. |
@@ -132,9 +132,9 @@ Settings explained:
 
 ### User data — the part that decides the score
 
-Apply these rules to current identity and to any separately authorized recovery.
+Three things must be true together [design, from the template code]:
 
-1. **Customer matching is enabled by default.** Keep unscoped Event Enhancement off. Enable recovery only when the template cannot restore a different person and server-side invalidation has been tested.
+1. **`enableEventEnhancement` is true** on all seven tags.
 2. **The user-data table has no row that can be empty.** In this template version the enhancement step runs first and the table is applied after it; a row whose variable is empty writes an empty value over what enhancement restored, and the cookie is then re-written without it. A table of `em`, `ph`, `fn`, `ln` bound to Event Data variables defeats enhancement on every anonymous page view. The same applies to `fbc` and `fbp` rows.
 3. **No transformation strips the fields automapping reads.** With automapping on and no table rows, the tag takes identity from the `user_data` object the Data Client builds (`email_address`, `phone_number`, names, city, region, postal code, country) and `external_id` from `user_id`. An "Exclude parameters" transformation removing `user_data` from these tags leaves nothing to map.
 
@@ -155,8 +155,8 @@ Use the same order ID and Purchase event name. For website events require the re
 |---|---|---|
 | Browser and server events pair | Events Manager → Test events, one action at a time | Each action shows one browser and one server event, marked deduplicated, same event ID |
 | Deduplication rate | Events Manager → dataset → event → deduplication | Near 100% of server events have a matching key |
-| Signed-out advertising | Compare confirmed same-person vs unknown browser | Only the former may carry authorized customer fields |
-| `_gtmeec` | Inspect server Set-Cookie and subsequent requests | No unauthorized cookie or cross-account recovery, including on withdrawal |
+| Identity on an anonymous visit of a known customer | Server Preview → outgoing request of `EA - Meta CAPI - PageView` after sign-out | `em`, `ph`, `fn`, `ln`, `external_id` present |
+| `_gtmeec` | Server Preview → response `Set-Cookie`; browser cookie list | Present, HttpOnly, 90 days, and still holds `em` and `ph` after an anonymous page view |
 | `fbc` on a fresh ad click | Load a URL with a test `fbclid` in a clean browser | First server event carries `fbc`; `_fbc` cookie set for 90 days |
 | IP address | Outgoing request | Visitor's address. Check Events Manager diagnostics for IPv4/IPv6 mismatch or relay warnings |
 | One server source | Events Manager → dataset settings; event counts | Server event count ≈ browser event count per event. Every server Purchase carries `order_id` |

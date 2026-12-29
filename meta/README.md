@@ -1,6 +1,6 @@
 # Meta (Facebook) Pixel via GTM — Salla
 
-Read [Master instructions](../MASTER.md) first. Select Stape ecommerce by default. Native Salla names and paths below apply only to the native adapter. Verify the actual store before creating any trigger.
+Read [Master instructions](../MASTER.md) first. Ask the user which event source the store uses: the Stape app's events or Salla's own events. Native Salla names and paths below apply only to the native adapter. Verify the actual store before creating any trigger.
 
 | Route | Folder | What it builds |
 |---|---|---|
