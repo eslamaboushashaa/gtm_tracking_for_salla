@@ -135,7 +135,7 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 
 Example for two units of item 0012 at 19.50 SAR. Pixel item_ids is `["0012"]`, price is 39 and number_items is 2. Verify the same total and two units on the server. The cross-channel ID window is 48 hours.
 
-For authorized PURCHASE only, map user_email and user_phone_number to the current customer's email and country-code phone through a verified auto-hashing Pixel template. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
+Matching is on by default, on every event: on each event tag map user_email = `{{EA - Core - customer_em}}` and user_phone_number = `{{EA - Core - customer_ph}}` (digits with country code, no `+`), and firstname and lastname where the template has them, from the shared identity accessors (`server-side-core/foundation.md` section 3), through a verified auto-hashing Pixel template. Leave the hashed-input fields empty. A field the identity variable does not know stays undefined. Turn matching off only when the store owner or the consent policy forbids sending customer data. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
 
 [Snap parameters](https://developers.snap.com/marketing-api/Conversions-API/Parameters) · [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication) · [Validation](https://developers.snap.com/marketing-api/Conversions-API/UsingTheAPI)
 
@@ -601,6 +601,8 @@ In the tables below, *Trigger* names the Salla dataLayer event: use the trigger 
 | LOGIN | `LOGIN` | `auth::logged.in` | — |
 
 `description` carries the product name because Snap has no `content_name` field.
+
+Every tag also carries the matching fields, read under their real keys from the installed template (Step 3): `user_email` = `{{EA - Core - customer_em}}`, `user_phone_number` = `{{EA - Core - customer_ph}}`, and `firstname` = `{{EA - Core - customer_fn}}`, `lastname` = `{{EA - Core - customer_ln}}` when the template has the fields. Plain values; the pixel hashes them. Build the identity variable from `server-side-core/foundation.md` section 3 first.
 
 ### Step 8c — CONDITIONAL: bought-together ADD_CART
 Only if the bought-together check showed **no** `Product Added`. Tag `EA - Snap Pixel - ADD_CART - Bought Together`: `event_type` `ADD_CART`, trigger `salla-bought-together::product.added`, `item_ids`=`{{EA - Core - salla_bt_product_ids}}`, `item_category`=`{{EA - Core - salla_bt_product_category}}`, `description`=`{{EA - Core - salla_bt_product_name}}`, `price`=`{{EA - Core - salla_bt_product_price}}`, `number_items`=`1`, `currency`=`{{EA - Core - salla_currency}}`. Quantity is 1 because the widget push carries no added-quantity field.
