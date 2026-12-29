@@ -34,28 +34,6 @@ These limits are this repo's rule, not a figure published by any platform. They 
 
 Below a limit the verdict is FAIL, with the cause of every missing order recorded. A field Salla does not hold is not a miss.
 
-## Baseline before the work starts
-
-Take a baseline of the client's existing tracking **before any change**, then repeat the same measurements after release. The difference is what the client is shown. Without a baseline an improvement cannot be claimed.
-
-Capture, read-only, with the capture date and the window used:
-
-| What | Where | Per |
-|---|---|---|
-| Match quality score | Meta Events Manager or the dataset quality API; TikTok and Snap Events Manager | Event |
-| Share of events carrying each customer field (email, phone, external ID, click ID, browser ID, IP, user agent) | The same tools | Event and field |
-| Deduplication rate, and browser and server counts separately | Events Manager | Event |
-| Purchases received against Salla orders, order by order where the old route allows it, otherwise counts and revenue | [Reconcile against Salla orders](#reconcile-against-salla-orders) | Destination |
-| Every existing sender | [`server-side-core/foundation.md`](../server-side-core/foundation.md) section 12 | Destination |
-| Events tracked at all | Event coverage table | Destination |
-
-Rules:
-
-- Use the same window length before and after, and avoid comparing a sale week with a normal week. Match quality is computed over recent events only, so read it after the new build has run for several days, not on the first day.
-- Record the before values even when they are bad or missing. "No server events", "no deduplication" and "not measurable" are baseline results.
-- Report before and after side by side per event, with both dates. State traffic or campaign changes in the period that could explain a difference.
-- Baseline numbers and client names stay in the private report. They never go into this repository.
-
 ## Choose the routes
 
 | Destination | Expected result for one action | Duplicate checks |
