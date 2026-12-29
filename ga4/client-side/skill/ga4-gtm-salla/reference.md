@@ -1,5 +1,7 @@
 # REFERENCE — GA4 ecommerce for Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+
 ## Quantity per successful action
 
 This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
@@ -68,7 +70,7 @@ Use the [GA4 purchase definition](https://developers.google.com/analytics/devgui
 
 - Verify field meanings with the invoice for this theme. On some stores `0.total` represents merchandise and `0.subtotal` matches the full amount. Only use a fallback after demonstrating its meaning. Convert decimal strings or an object's verified amount to finite nonnegative numbers. Preserve real zero. Flag missing mandatory values instead of manufacturing zeros.
 - Default example uses `value=90`, `order_total=124.2`, `shipping=12`, `cod_fee=6`, `tax=16.2`, `currency="SAR"`. Confirm whether fees and item prices already include tax before adding components. Apply a discount once. Reconcile in minor units after retaining sufficient unit-price precision.
-- Only when the merchant explicitly chooses a nonstandard gross purchase value, map `value=124.2` and `items_subtotal=90`. Keep shipping, tax, COD fee, items and payment type separate. Reconcile line totals against `items_subtotal` in this mode. Do not add the components to gross revenue again. Document the change date, check any imported conversions and keep independent Ads conversion values on their approved basis. Never send a second purchase to represent the other amount.
+- Keep the paid total in `order_total`. Do not replace standard GA4 merchandise value with the gross total. Keep charges separate.
 - Apply the choice only to purchase. Leave cart actions and checkout on their own verified merchandise basis. In Preview check zero shipping, prepaid and COD orders, discounted orders, missing totals and receipt reloads. Verify the actual GET or POST at the GA4 destination and expand the transaction and both item rows in DebugView. Register custom metrics separately only if authorized and needed for reporting.
 
 ### Salla checkout and revenue decisions
@@ -97,6 +99,6 @@ Example of resolved GA4 purchase parameters for two units at 98 SAR, with 7 ship
 }
 ```
 
-Never put email, phone, names, address, payment data or matching hashes in ordinary event parameters, user properties, URLs, titles, search terms or user_id. If permitted, user_id is a stable opaque internal ID for signed-in users. Clear it on logout. Keep advertising matching data out of Analytics. A separately enabled Google user-provided data feature requires its own policy review, dedicated user_data mapping and consent. For Measurement Protocol use the documented normalized and hashed fields. Do not infer permission from an Ads setup. Enable URL redaction as an additional safeguard when authorized.
+Never put email, phone, names, address, payment data or matching hashes in ordinary event parameters, user properties, URLs, titles, search terms or user_id. If permitted, user_id is a stable opaque internal ID for signed-in users. Set it to actual null at logout and omit it for never-signed-in guests. Keep advertising matching data out of Analytics. A separately enabled Google user-provided data feature requires its own policy review, dedicated user_data mapping and consent. For Measurement Protocol use the documented normalized and hashed fields. Do not infer permission from an Ads setup. Enable URL redaction as an additional safeguard when authorized.
 
 [Events](https://developers.google.com/analytics/devguides/collection/ga4/reference/events) · [Ecommerce](https://developers.google.com/analytics/devguides/collection/ga4/ecommerce) · [Server route](https://developers.google.com/tag-platform/tag-manager/server-side/send-data) · [Parallel measurement](https://developers.google.com/tag-platform/learn/sst-fundamentals/5-sst-setup-analytics) · [Purchase deduplication](https://support.google.com/analytics/answer/12313109) · [PII](https://support.google.com/analytics/answer/6366371) · [User data](https://developers.google.com/analytics/devguides/collection/ga4/uid-data) · [DebugView](https://support.google.com/analytics/answer/7201382)

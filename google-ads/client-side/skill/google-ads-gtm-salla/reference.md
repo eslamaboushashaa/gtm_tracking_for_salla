@@ -1,5 +1,7 @@
 # REFERENCE — Google Ads conversions for Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+
 ## Quantity per successful action
 
 This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
@@ -21,7 +23,7 @@ This section governs every add example below. Create `EA - Core - action_quantit
 
 1. Confirm Ads customer, conversion owner including manager-account tracking, action name, source, conversion ID and case-sensitive label from the tag setup. Check primary vs secondary, campaign goal use, counting method and dynamic value settings. Flag simultaneous native and GA4-imported primary purchases for the same outcome. Never change bidding or live goals in this workflow.
 2. Inventory Salla integration, Google tags, linkers and conversion tags in both containers. Use one delivery route per action. Keep Google click identifiers through authorized redirects and checkout domains. Inspect real landing parameters and linker cookies under the applicable consent state. Do not fabricate ad clicks.
-3. For server-side tagging, route the existing web Google tag via server_container_url. Send a single GA4 purchase event from Order Completed. Reuse the existing event where possible. Confirm the intended GA4 client claims it in server Preview. Configure a server Conversion Linker for the relevant page traffic. Use a server Google Ads Conversion Tracking tag scoped to the intended client, stream and exact purchase event. Map the action ID and label. Verify automatically read ecommerce values and override only where the approved Ads definition differs.
+3. For server-side tagging, route the existing web Google tag via server_container_url. Send a single GA4 purchase event from the selected purchase trigger. Reuse the existing event where possible. Confirm the intended GA4 client claims it in server Preview. Configure a server Conversion Linker for the relevant page traffic. Use a server Google Ads Conversion Tracking tag scoped to the intended client, stream and exact purchase event. Map the action ID and label. Verify automatically read ecommerce values and override only where the approved Ads definition differs.
 4. For browser-only delivery use the web Google tag, appropriate linker coverage and a web Ads Conversion Tracking tag with the same field checks. During migration Google's guidance is to retire equivalent browser conversion tags once the server route passes. Propose changes to existing tags separately. Do not rely on two simultaneous tags, even with transaction IDs. Google deduplicates the same ID within one conversion action. Separate actions do not share that protection. The multi-source beta concerns eligible uploads.
 5. Map other approved goals individually. Product Added means an add succeeded. checkout::started means entry to checkout. Neither is a purchase. Avoid generic clicks and URL-only success tests. Keep dynamic remarketing separate from conversion actions. For retail remarketing verify items[].id matches the Merchant Center offer and google_business_vertical is retail.
 6. Check both Previews, vendor request, response, Ads Tag Assistant and action diagnostics. Record enhanced conversion diagnostics separately. A verified tag cannot prove an attributed conversion without a qualifying ad interaction.
@@ -39,12 +41,12 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 | Field | Mapping and test |
 |---|---|
 | Conversion ID and label | Use exact values from the action in the format expected by the installed tag. Never substitute the customer ID or GA4 G- ID. |
-| transaction_id | String from 0.order_id. Reject blank, constant, personal or recycled values. Preserve across retries. |
+| transaction_id | Verified string from Stape ecommerce.transaction_id or native 0.order_id. Reject blank, constant, personal or recycled values. Preserve across retries. |
 | value | Finite number in major units. For paid-total reporting parse 0.prices.total after checking the decimal format. Reject empty, null, booleans and malformed input. Preserve genuine zero. Never silently use the default value for a missing order total. |
 | currency | Uppercase three-letter ISO string from the confirmed order |
 | items if cart reporting enabled | Array with string id for direct Ads or item_id for GA4 source, numeric unit price excluding tax, shipping and transaction-level discounts, integer quantity. Verify product vs variant against the feed. Check order discount and feed settings where applicable. |
 
-For two units at 98 SAR with 7 shipping and zero tax, GA4 value is 196. When Ads optimizes to paid total, send 203 to Ads. Pass a separate numeric ads_order_total to the tagging server and bind an Event Data variable to the conversion value override. Exclude this extra parameter from GA4 dispatch. Compare the resolved tag and final request. Do not alter the GA4 merchandise value to change Ads reporting.
+For two units at 98 SAR with 7 shipping and zero tax, GA4 value is 196. When Ads optimizes to paid total, send 203 to Ads. Pass a separate numeric ads_value to the tagging server and bind an Event Data variable to the conversion value override. Exclude this extra parameter from GA4 dispatch. Compare the resolved tag and final request. Do not alter the GA4 merchandise value to change Ads reporting.
 
 ```json
 {"transaction_id":"TEST-0042","value":203,"currency":"SAR","items":[{"id":"0012","price":98,"quantity":2}]}

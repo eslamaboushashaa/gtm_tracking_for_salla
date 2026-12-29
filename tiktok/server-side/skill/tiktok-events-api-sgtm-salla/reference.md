@@ -1,10 +1,12 @@
 # REFERENCE — TikTok Events API via server GTM on Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape. For Video Shopping Ads verify event-level `content_ids` and `content_type` alongside `contents` in both requests. Use product or product_group according to the feed. Sanitize search_string. [TikTok fields](https://ads.tiktok.com/resources/help/article/about-parameters?lang=en).
+
 Read the SERVER-SIDE FOUNDATION first. Parameter keys below were read from a working hand-built container on the Stape TikTok Events API template (`stape-io/tiktok-tag`, `stape_2_0_1`, Events API v1.3). Read the installed template before relying on a key.
 
 ## How TikTok scores the result
 
-TikTok's Event Match Quality is a weighted view of how many events carry each match key: email, phone, `external_id`, `ttclid`, `_ttp`, IP address and user agent. Browser and server events are merged when they share the event name and the event ID inside TikTok's deduplication window. The levers are the same as for Meta: contact data on every event, a real `ttclid` kept from the landing page, and a correct pair of IDs.
+TikTok's Event Match Quality is a weighted view of how many events carry each match key: email, phone, `external_id`, `ttclid`, `_ttp`, IP address and user agent. Browser and server events are merged when they share the event name and the event ID inside TikTok's deduplication window. The levers are the same as for Meta: verified data on eligible events, a real `ttclid` kept from the landing page, and a correct pair of IDs.
 
 ## Web container
 
@@ -18,7 +20,7 @@ TikTok's Event Match Quality is a weighted view of how many events carry each ma
 | `phone` | `{{EA - Core - customer_phone_e164}}` |
 | `external_id` | `{{EA - Core - customer_external_id}}` |
 
-The template takes one mode per tag (hashed or not). Identity is plain everywhere in this build, including the stored identity (foundation 4.2), so use the non-hashed mode and let the pixel hash. **TikTok hashes the phone in E.164 with the `+`** (`+9665XXXXXXXX`): always give it `customer_phone_e164`, never the digits form that Meta and Snapchat take (foundation 3.2.1).
+The template takes one mode per tag (hashed or not). The normal helper supplies verified plain fields, so use the non-hashed mode and let the pixel hash. **TikTok hashes the phone in E.164 with the `+`** (`+9665XXXXXXXX`): always give it `customer_phone_e164`, never the digits form that Meta and Snapchat take (foundation 3.2.1).
 
 **Page view.** The TikTok base template calls `ttq.page()` with no event ID. A server `Pageview` with an ID then has no browser twin to merge with. Choose one [decide]:
 
@@ -27,7 +29,7 @@ The template takes one mode per tag (hashed or not). Identity is plain everywher
 
 Never send a server `Pageview` alongside an ID-less browser page view.
 
-**Purchase event name.** The widely used TikTok Pixel event template offers `CompletePayment` and `PlaceAnOrder` and no `Purchase`. The Events API template offers all three. Use the **same** name on both sides. `PlaceAnOrder` is not a completed purchase; a purchase tag sending it under-reports purchases and cannot pair with a server `CompletePayment`.
+**Purchase event name.** Prefer Purchase for new implementations. Use CompletePayment only when the installed web template requires a legacy pair. Verify emitted names on both sides before switching campaign events. [TikTok event migration](https://ads.tiktok.com/resources/help/article/how-to-adopt-tiktoks-updated-standard-events).
 
 **Data Tag rows used by the TikTok tags**, in addition to the common rows:
 
@@ -48,7 +50,7 @@ Never send a server `Pageview` alongside an ID-less browser page view.
 
 ```
 eventType        = standard
-eventName        = <TikTok event>            # Pageview, ViewContent, Search, AddToWishlist, AddToCart, InitiateCheckout, CompletePayment
+eventName        = <verified matching browser name>   # prefer Purchase on new setups
 eventSource      = web
 pixelId          = {{EA - TikTok EAPI - pixel_id}}
 accessToken      = {{EA - TikTok EAPI - access_token}}
@@ -58,7 +60,8 @@ eventTime        = {{EA - ED - event_time}}
 pageLocation     = {{EA - ED - page_location}}
 pageReferrer     = {{EA - ED - page_referrer}}
 limitedDataUse   = false
-adStorageConsent = optional                   # required when the store's policy says so [decide]
+adStorageConsent = required
+enableEventEnhancement = false   # pin explicitly until same-person isolation is verified
 useOptimisticScenario = false
 userDataList:
   email       = {{EA - ED - email_address}}
@@ -74,18 +77,19 @@ customDataList:                                # per event
   currency     = {{EA - ED - currency}}
   value        = {{EA - ED - value}}
   contents     = {{EA - ED - tt_contents}}
-  content_type = product
+  content_ids  = {{EA - ED - content_ids}}
+  content_type = {{EA - ED - content_type}}
   order_id     = {{EA - ED - transaction_id}}  # Purchase only
-  query        = {{EA - ED - search_string}}   # Search only
+  search_string = {{EA - ED - search_string}}   # Search only
 ```
 
 | Tag | `customDataList` |
 |---|---|
 | Pageview | none |
-| ViewContent, AddToCart, InitiateCheckout | `currency`, `value`, `contents`, `content_type` |
+| ViewContent, AddToCart, InitiateCheckout | `currency`, `value`, `contents`, `content_ids`, `content_type` |
 | AddToWishlist | none (Salla's push has no product) |
-| Search | `query` |
-| Purchase | `currency`, `value`, `contents`, `content_type`, `order_id` |
+| Search | `search_string` |
+| Purchase | `currency`, `value`, `contents`, `content_ids`, `content_type`, `order_id` |
 
 `order_id` goes on the purchase tag only. On any other event the variable is empty and a text converter turns it into the string "undefined".
 
@@ -102,9 +106,9 @@ customDataList:                                # per event
 | Automatic data | Reads email, phone, names, city, region, country, `user_id`, IP, user agent, items, value and currency from Event Data without rows. |
 | Event ID | `eventId`, else Event Data `event_id`, else `transaction_id`. |
 | Event time | `eventTime`, else `event_time`, else now, in seconds. |
-| Persistence | None. Returning-customer identity comes from the foundation's storage layers A and B. |
+| Persistence | Stape stape_2_1_3 supports `enableEventEnhancement`. Its UI defaults to enabled. When active it can read and set `_gtmeec-tt` (HttpOnly, up to 90 days) and fill missing fields from previous events. Inspect the installed version and saved setting. |
 
-`ttclid`, `ttp`, `ip` and `user_agent` need no rows: the tag reads the cookies and Event Data. Do not map them from variables that read the wrong key.
+[Stape setting](https://github.com/stape-io/tiktok-tag/blob/113d163b4b7a0b2a8825c0078befe6e7acc318c5/template.tpl#L285-L290) · [Recovery code](https://github.com/stape-io/tiktok-tag/blob/113d163b4b7a0b2a8825c0078befe6e7acc318c5/template.tpl#L1419-L1464). Test A → logout → confirmed A, then an unknown visitor and B without a phone. Block unbound restoration and invalidate stale records server-side. Verify ttclid, ttp, IP and UA at the destination. Never substitute a webhook sender's address.
 
 ## TikTok checks (in addition to foundation section 14)
 

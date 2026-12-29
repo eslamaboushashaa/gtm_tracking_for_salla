@@ -1,22 +1,13 @@
 # REFERENCE — Meta Conversions API via server GTM on Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+
 Read the SERVER-SIDE FOUNDATION first. Labels **[seen]**, **[design]** and **[decide]** mean the same here. Parameter keys below were read from a working build on the Stape Facebook Conversion API template (`stape-io/facebook-tag`, partner agent `stape-gtmss-2.1.7`, Graph API v26.0) in December 2026. Read the installed template before relying on a key.
 
 ## How Meta scores the result
 
-Event Match Quality is scored per event, out of 10, over the last 48 hours. It reflects which customer parameters arrive, how well formed they are, and how many events Meta actually matches to an account.
+EMQ measures usable match fields, data quality and actual matching per event. Track these separately from coverage, deduplication and delay. Past store observations do not predict a score. [Meta Dataset Quality API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api).
 
-| Weight Meta gives | Parameters |
-|---|---|
-| High | Email (`em`), click ID (`fbc`) |
-| Medium | Phone (`ph`), `external_id`, browser ID (`fbp`), birth date (`db`), country, Facebook login ID |
-| Lower | First and last name (`fn`, `ln`), city (`ct`), state (`st`), postal code (`zp`) |
-| Always required for website events | `client_ip_address`, `client_user_agent` |
-
-Measured on one Salla store [seen]: the score followed the share of events carrying email and phone almost exactly — 6.4 for ViewContent at 8% email coverage, 8.2 for Purchase at 64%, 9.3 for an event at 100%. So:
-
-- A Purchase with email and phone on nearly every event, both names, location and `external_id` can reach 9.3 and above.
-- PageView and ViewContent from visitors who never identified themselves cannot. Their score rises only as far as returning, identified customers are a share of traffic. That share is what persistence (foundation section 4) increases.
 - Never chase the number with invented data. A fabricated `fbc` or a guest token as `external_id` raises coverage and lowers real matching.
 
 ## Web container
@@ -89,7 +80,7 @@ Tag type: read from the installed Facebook Conversion API template (seen as `cvt
   "generateFbp": true,
   "useHttpOnlyCookie": false,
   "overrideCookieDomain": "false",
-  "enableEventEnhancement": true,
+  "enableEventEnhancement": false,
   "useOptimisticScenario": false,
   "autoMapServerEventData": true,
   "serverEventDataList": [
@@ -99,10 +90,10 @@ Tag type: read from the installed Facebook Conversion API template (seen as `cvt
     {"name": "referrer_url",     "value": "{{EA - ED - page_referrer}}"}
   ],
   "autoMapUserData": true,
-  "userDataList": [ /* see "User data" below: only rows that are never empty */ ],
+  "userDataList": [],
   "autoMapCustomData": false,
-  "customDataList": [ /* per event */ ],
-  "adStorageConsent": "optional",
+  "customDataList": [],
+  "adStorageConsent": "required",
   "useAppSecretProof": false
 }
 ```
@@ -122,8 +113,8 @@ Each row is `{"name": "<key>", "value": "{{EA - ED - <key>}}"}`.
 Settings explained:
 
 - `useHttpOnlyCookie: false` — the Pixel must still read `_fbp` and `_fbc`. Setting it true hides them from the browser pixel.
-- `event_time` — the web dispatch time in Unix seconds. Without the row the tag uses server time.
-- `adStorageConsent` — `required` when the store's policy makes Meta events conditional on consent. [decide]
+- `event_time` uses the original occurrence time in Unix seconds. Preserve it across retries.
+- Verify boolean permission separately. Check actual client and server handling before any identity read or forwarding.
 - `testId` — set a test event code only while testing and remove it before handing over. Meta counts test events.
 
 ### What the template does by itself [template code]
@@ -133,7 +124,7 @@ Settings explained:
 | `_fbc` | Read from the `_fbc` cookie, else Event Data. If `page_location` holds an `fbclid` different from the stored one, a new `fb.<index>.<ms>.<fbclid>` is built. No field controls this. |
 | `_fbp` | Read from the cookie, else generated when `generateFbp` is true. |
 | Cookies | `_fbc` and `_fbp` are re-written on every event: 90 days, path `/`, SameSite Lax, Secure, domain auto. |
-| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; the stored identity of foundation 4.2 is plain too. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
+| Hashing | `em`, `ph`, `ge`, `db`, `ln`, `fn`, `ct`, `st`, `zp`, `country`, `external_id` are SHA-256 hashed by the tag. A value already 64 hex characters is kept. Pass plain values; use only verified identity from the Master contract. The phone is reduced to digits by the tag before hashing (`9665XXXXXXXX`, foundation 3.2.1). |
 | IP and user agent | Automapped from Event Data `ip_override` and `user_agent`. |
 | Event ID | Automapped from `event_id`, else `transaction_id`. |
 | Event Enhancement | Stores the hashed user data in `_gtmeec` (HttpOnly, 90 days) and reuses it on later events. |
@@ -141,22 +132,22 @@ Settings explained:
 
 ### User data — the part that decides the score
 
-Three things must be true together [design, from the template code]:
+Apply these rules to current identity and to any separately authorized recovery.
 
-1. **`enableEventEnhancement` is true** on all seven tags.
+1. **Customer matching is enabled by default.** Keep unscoped Event Enhancement off. Enable recovery only when the template cannot restore a different person and server-side invalidation has been tested.
 2. **The user-data table has no row that can be empty.** In this template version the enhancement step runs first and the table is applied after it; a row whose variable is empty writes an empty value over what enhancement restored, and the cookie is then re-written without it. A table of `em`, `ph`, `fn`, `ln` bound to Event Data variables defeats enhancement on every anonymous page view. The same applies to `fbc` and `fbp` rows.
 3. **No transformation strips the fields automapping reads.** With automapping on and no table rows, the tag takes identity from the `user_data` object the Data Client builds (`email_address`, `phone_number`, names, city, region, postal code, country) and `external_id` from `user_id`. An "Exclude parameters" transformation removing `user_data` from these tags leaves nothing to map.
 
 So:
 
 - Leave `userDataList` empty of identity rows and let automapping work, **or** bind each row to a variable that always returns a value.
-- For fields automapping does not pick up in the installed version (check `ge`, `db`, `external_id`, `country`, `ct`, `st`, `zp` in server Preview's outgoing request), add a row only with a variable that returns the Event Data value and, when that is empty, the stored or header value. If it can still be empty, test what the tag does with an empty row for that field before leaving it in.
-- Location rows: `ct` = `{{EA - Loc - city}}`, `st` = `{{EA - Loc - region}}`, `zp` = `{{EA - Loc - postal_code}}`, `country` = `{{EA - Loc - country}}` (foundation section 6). These return the customer's value or the header value, in Meta's format, unhashed.
-- With the stored identity of foundation 4.2 the web already sends plain identity on anonymous visits, so layers B and C back each other up.
+- For fields automapping does not pick up in the installed version (check `ge`, `db`, `external_id`, `country`, `ct`, `st`, `zp` in server Preview's outgoing request), add a row only with a variable that returns the Event Data value and, when that is empty, the verified same-person value. If it can still be empty, test what the tag does with an empty row for that field before leaving it in.
+- Use verified customer address fields only. Normalize non-US state names per [Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters). Omit missing optional fields.
+- After logout require renewed same-customer evidence independently of cookies. Check Pixel automatic matching too.
 
 ### Purchase by webhook
 
-Foundation section 10. For Meta specifically: the webhook event's `event_id` must equal the browser Purchase's `eventId`, the event name is `Purchase`, `action_source` stays `website`, `event_time` is the order time, and `client_ip_address` and `client_user_agent` are the shopper's or absent. `fbc` and `fbp` come from the cookies the Stape app attached.
+Use the same order ID and Purchase event name. For website events require the real sanitized event_source_url and shopper client_user_agent. Quarantine incomplete mappings. Use genuine shopper IP when available and permitted. Preserve sale time. Never reuse the webhook sender identity or invent fbc. [Meta requirements](https://developers.facebook.com/documentation/ads-commerce/conversions-api/best-practices).
 
 ## Meta checks (in addition to foundation section 14)
 
@@ -164,8 +155,8 @@ Foundation section 10. For Meta specifically: the webhook event's `event_id` mus
 |---|---|---|
 | Browser and server events pair | Events Manager → Test events, one action at a time | Each action shows one browser and one server event, marked deduplicated, same event ID |
 | Deduplication rate | Events Manager → dataset → event → deduplication | Near 100% of server events have a matching key |
-| Identity on an anonymous visit of a known customer | Server Preview → outgoing request of `EA - Meta CAPI - PageView` after sign-out | `em`, `ph`, `fn`, `ln`, `external_id` present |
-| `_gtmeec` | Server Preview → response `Set-Cookie`; browser cookie list | Present, HttpOnly, 90 days, and still holds `em` and `ph` after an anonymous page view |
+| Signed-out advertising | Compare confirmed same-person vs unknown browser | Only the former may carry authorized customer fields |
+| `_gtmeec` | Inspect server Set-Cookie and subsequent requests | No unauthorized cookie or cross-account recovery, including on withdrawal |
 | `fbc` on a fresh ad click | Load a URL with a test `fbclid` in a clean browser | First server event carries `fbc`; `_fbc` cookie set for 90 days |
 | IP address | Outgoing request | Visitor's address. Check Events Manager diagnostics for IPv4/IPv6 mismatch or relay warnings |
 | One server source | Events Manager → dataset settings; event counts | Server event count ≈ browser event count per event. Every server Purchase carries `order_id` |

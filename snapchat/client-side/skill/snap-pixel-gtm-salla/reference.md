@@ -1,5 +1,7 @@
 # REFERENCE — Snap Pixel via GTM on Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape. Verify quantity totals and catalog IDs. Run synthetic server tests on the [Snap validation endpoint](https://developers.snap.com/marketing-api/Conversions-API/VerifySetUp) and confirm the actual outgoing path before relying on isolation.
+
 ## Quantity per successful action
 
 This section governs every add example below. Create `EA - Core - action_quantity` before building dependent variables. Keep raw `salla_product_quantity` available for diagnostics. A Salla push can report the quantity of the whole line after the action.
@@ -21,7 +23,7 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 
 - Validate the current push before firing. Reject nulls, booleans, blanks, malformed decimals and non-finite numbers. Preserve genuine zero. Require positive whole unit counts for these products. Confirm the currency against the active checkout and the platform's supported ISO codes. Use the store fallback only for verified single-currency stores. Avoid merged values left by an earlier event.
 - Use a tag exception or a validated trigger condition on each new tag to block invalid required fields. Returning undefined from a variable alone does not block a tag. Omit invalid optional fields. Match variant vs parent IDs against the actual feed, preserving leading zeros. Never serialize arrays manually. Confirm the runtime types before transport and check the decoded request separately.
-- Only use permitted first-party matching data linked to the same confirmed order. Compare the earlier purchase push's transaction identifier to the current order before using customer fields. Omit them if that link is missing. Check guest and signed-in flows separately. Clear stale identity on logout or account change. Use synthetic fixtures to verify normalization and exactly one SHA-256 pass. Hash format alone cannot prove the input was correct.
+- Only use permitted first-party matching data linked to the same confirmed order. Compare the earlier purchase push's transaction identifier to the current order before using customer fields. Omit them if that link is missing. Check guest and signed-in flows separately. Invalidate the authenticated session on logout. Continue permitted advertising matching only for the same independently confirmed person. Discard stale data on account change, expiry or withdrawal. Use synthetic fixtures to verify normalization and exactly one SHA-256 pass. Hash format alone cannot prove the input was correct.
 - Exclude raw and hashed identifiers from ordinary parameters, search terms, URLs, page titles, logs and screenshots. Sanitize or omit free text and check automatic collection too. Never read payment tokens. Keep server credentials in approved server storage. Inspect denied, granted and revoked states in both transports.
 - If a server route already exists, check the pair below for **each** overlapping event. Generate the ID once per action, persist it across retries and share it between routes. Use an opaque, stable order ID for purchase and separate IDs for two independent adds. Prevent replay on refresh at source. Do not enable an additional integration without authorization.
 
@@ -35,7 +37,7 @@ Verify the raw push and GTM's merged values separately. Do not assume the raw ob
 
 Example for two units of item 0012 at 19.50 SAR. Pixel item_ids is `["0012"]`, price is 39 and number_items is 2. Verify the same total and two units on the server. The cross-channel ID window is 48 hours.
 
-Matching is on by default, on every event: on each event tag map user_email = `{{EA - Core - customer_em}}` and user_phone_number = `{{EA - Core - customer_ph}}` (digits with country code, no `+`), and firstname and lastname where the template has them, from the shared identity accessors (`server-side-core/foundation.md` section 3), through a verified auto-hashing Pixel template. Leave the hashed-input fields empty. A field the identity variable does not know stays undefined. Turn matching off only when the store owner or the consent policy forbids sending customer data. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
+Matching is on by default for each eligible event: on each event tag map user_email = `{{EA - Core - customer_em}}` and user_phone_number = `{{EA - Core - customer_ph}}` (digits with country code, no `+`), and firstname and lastname where the template has them, from the shared identity accessors (`server-side-core/foundation.md` section 3), through a verified auto-hashing Pixel template. Leave the hashed-input fields empty. A field the identity variable does not know stays undefined. Turn matching off only when the store owner or the consent policy forbids sending customer data. CAPI user_data.em and ph require SHA-256 after trimming and lowercasing email and normalizing phone to country-code digits without international 00 or the local trunk zero. Keep permitted sc_click_id from ScCid, sc_cookie1 from _scid, client IP and user agent unhashed. Inspect Pixel Helper, Test Events and server validation responses separately.
 
 [Snap parameters](https://developers.snap.com/marketing-api/Conversions-API/Parameters) · [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication) · [Validation](https://developers.snap.com/marketing-api/Conversions-API/UsingTheAPI)
 
@@ -196,7 +198,7 @@ dataLayer.push({ event: "purchase",
     email_hashed: "<sha256>", phone_hashed: "<sha256>", phone_with_plus_hashed: "<sha256>",
     currency: "SAR" } });
 
-// Order Completed — fires AFTER purchase. The ONLY purchase source to build on.
+// Order Completed — fires AFTER purchase. Native-only purchase source. For Stape use its selected purchase event instead.
 dataLayer.push({
   0: { order_id: "1000000001", reference_id: "200000001", cart_id: "...",
        total: 196, subtotal: 203, revenue: 196, shipping: 7, tax: 0, discount: 0, coupon: "",
@@ -214,12 +216,12 @@ dataLayer.push({
 2. **Salla never clears `"0"` between pushes.** GTM merges each push into its data model, so a field from an earlier push survives into a later one unless overwritten. Example: `0.value` from `Product Viewed` is still there when `Product Added` fires. **Always compute from fields present in the current push** — add-to-cart value is `unit price × action quantity`, never `0.value`.
 3. `Product Added` has **no currency** and sends **quantity as a string** (`"1"`). Cast with `Number()`.
 4. `checkout::started` carries **no product IDs or items**.
-5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. That is why no skill in this repo builds a payment-info event (AddPaymentInfo / ADD_BILLING): it would count only Apple Pay buyers.
-6. **Three things look like a purchase — build on exactly one:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
-7. **Customer identity has four sources, and the dataLayer is the weakest.** (a) The first push on every page carries `customer`; for a guest it is `{isGuest: true}`. The full `customer` object (plain email and phone, hashed names) arrives in the `purchase` push, before `Order Completed`. (b) `twilight::init` carries `user` (`id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `country_code`, `gender`, `birthday`). On one live store in December 2026 it reported `type: "guest"` with empty fields while (c) `salla.config.get('user')` and `localStorage.user` held the last signed-in customer: `type: "user"`, numeric `id`, `email`, `mobile` with `+` and country code, separate `first_name` and `last_name`. (d) The Stape Salla app exposes the same customer as `window.stapeGtm.customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName`, and as `user_data` on its own dataLayer events when those are switched on. Verify all four per store. Build one shared identity variable over them as described in `server-side-core/foundation.md`; never read identity from a single path.
+5. `payments::apple-pay.start-transaction` fires only for Apple Pay's "Pay now" (often `checkout_type: "buy_now"`). Card and mada payments produce **no payment-info event**. Skip this partial native signal. Verify Stape add_payment_info separately.
+6. **Native example only. Select one purchase source:** `Order Completed`. Never also `purchase` (legacy push) or `mobile::order.placed` (fired 27× in one test session).
+7. **Customer identity has four sources, and the dataLayer is the weakest.** (a) The first push on every page carries `customer`; for a guest it is `{isGuest: true}`. The full `customer` object (plain email and phone, hashed names) arrives in the `purchase` push, before `Order Completed`. (b) `twilight::init` carries `user` (`id`, `type`, `email`, `mobile`, `first_name`, `last_name`, `country_code`, `gender`, `birthday`). On one live store in December 2026 it reported `type: "guest"` with empty fields while (c) `salla.config.get('user')` and `localStorage.user` held the last signed-in customer: `type: "user"`, numeric `id`, `email`, `mobile` with `+` and country code, separate `first_name` and `last_name`. (d) The Stape Salla app exposes the same customer as `window.stapeGtm.customerId`, `customerEmail`, `customerMobile`, `firstName`, `lastName`, and as `user_data` on its own dataLayer events when those are switched on. Use the Master verified-context adapter. Never merge unbound records across sources.
 8. Salla sends email/phone **plain and hashed**. The original sample used the following conventions. Recheck with synthetic values before use. `email_hashed` = SHA-256 of the lowercased email; `phone_hashed` = SHA-256 of the digits with country code and no `+` (`966…`); `phone_with_plus_hashed` = SHA-256 of `+966…`. `first_name`/`last_name` are **already SHA-256** with unverified normalisation (no plain version). `customer.name` is the plain full name — **never send it anywhere.**
 9. Order **value** is `0.prices.total` — a **string** (`"203.00"`). `0.total` (196) excludes shipping; verify `0.subtotal` independently before any fallback. `0.order_id` is a numeric string.
-10. **`external_id` is the signed-in Salla customer ID**: `user.id` when `user.type` is `user`, also `localStorage.user.id`, `window.stapeGtm.customerId` and Stape `user_data.customer_id`. A guest `user.id` is a 40-character session token. Never send it as `external_id`.
+10. For advertising use the customer ID resolved under the Master instructions. Never accept a guest token or a localStorage ID as proof. Recheck ownership before any post-logout match.
 11. `store.facebook_pixel_id` / `snapchat_pixel_id` / `google_analytics_id` reveal **Salla's native integrations**. Non-null = already tracked natively = double counting if GTM tags are added.
 12. **Privacy — mandatory:** never create variables or tags reading `payments::apple-pay.authorized.init` (shipping contact, address, Apple Pay **payment token**). Never send `customer.name`, `shippingContact`, `shippingAddress` or card data.
 13. **Search:** `Products Searched` is the search (`query` = term, `total` = result count). `search::open` only opens the box; `salla-search::product.clicked` is a click on a result. Salla's search is a live search box — `Products Searched` may fire more than once per visit as the shopper refines the term. Check the firing frequency in Preview (Step 2).
@@ -377,7 +379,7 @@ Two filter patterns:
 
 ```json
 {"name": "EA - Trigger - Order Completed", "type": "customEvent", "parentFolderId": "«COREFOLDER»",
- "notes": "The ONLY purchase trigger. Never add triggers on 'purchase' or 'mobile::order.placed' - they duplicate the same order. Digits-only regex because an undefined variable becomes the string 'undefined', which would pass a '.+' check.",
+ "notes": "Native adapter only. Never add triggers on 'purchase' or 'mobile::order.placed' - they duplicate the same order. Digits-only regex because an undefined variable becomes the string 'undefined', which would pass a '.+' check.",
  "customEventFilter": [{"type": "equals", "parameter": [
    {"type": "template", "key": "arg0", "value": "{{_event}}"},
    {"type": "template", "key": "arg1", "value": "Order Completed"}]}],
@@ -482,7 +484,7 @@ function() {
 In the tables below, *Trigger* names the Salla dataLayer event: use the trigger found or created for it in Step 4/6 (reused, or `EA - Trigger - <event>` (`::` written as a space)), referenced by its trigger ID. Create everything in Steps 5–8 with one `gtm_workspace` `bulkUpdate` where the server supports it — temporary IDs (`new_1`, `new_2`, …) let new tags reference new triggers and folders in the same call.
 
 `type` from Step 3, folder Snap. Base block on every tag:
-```json
+```text
 {"type": "template", "key": "pixel_id",          "value": "{{EA - Snap Pixel - pixel_id}}"},
 {"type": "template", "key": "event_type",        "value": "<SNAP_EVENT>"},
 {"type": "boolean",  "key": "enable_console_logging", "value": "false"}

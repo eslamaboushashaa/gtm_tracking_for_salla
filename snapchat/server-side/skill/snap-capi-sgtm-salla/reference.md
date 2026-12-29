@@ -1,5 +1,7 @@
 # REFERENCE — Snapchat Conversions API via server GTM on Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape. Verify quantity totals and catalog IDs. Run synthetic server tests on the [Snap validation endpoint](https://developers.snap.com/marketing-api/Conversions-API/VerifySetUp) and confirm the actual outgoing path before relying on isolation.
+
 Read the SERVER-SIDE FOUNDATION first. Parameter keys below were read from a working hand-built container in December 2026. Read the installed template before relying on a key.
 
 ## How Snapchat scores the result
@@ -49,14 +51,14 @@ useHttpOnlyCookie    = false                     # the Pixel must still read _sc
 notSetClickIdCookie  = false
 notSetBrowserIdCookie= false
 validate             = false                     # test mode: on only while testing
-adStorageConsent     = optional                  # required when the store's policy says so [decide]
+adStorageConsent     = required
 serverDataList:
   event_id         = {{EA - ED - event_id}}
   event_time       = {{EA - ED - event_time}}
   event_source_url = {{EA - ED - page_location}}
 userDataList:
   em          = {{EA - ED - email_address}}
-  ph          = {{EA - ED - phone_number}}
+  ph          = {{EA - ED - phone_digits}}  # verified international digits, strip + before manual mapping
   fn          = {{EA - ED - first_name}}
   ln          = {{EA - ED - last_name}}
   ct          = {{EA - Loc - city}}
@@ -96,14 +98,14 @@ customDataParameters:  as above
 
 | Topic | Behaviour |
 |---|---|
-| Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values (the stored identity is plain too, foundation 4.2). |
+| Hashing | `em`, `ph`, `fn`, `ln`, `ge`, `ct`, `st`, `zp`, `country` are trimmed, lowercased and SHA-256 hashed. A 64-hex value is kept. Pass plain values. |
 | `external_id` | Snapchat's own template hashes it only when it takes `user_id` from Event Data automatically. A table row named `external_id` is sent as given. With that template, **leave the row out** and let it read `user_id`, or pre-hash the value. |
 | Phone | The automatic path removes the first `+`, hyphens, spaces and brackets. A table row `ph` is not cleaned: give it digits with country code. |
 | Click ID | Read from the page URL, then the `_scclid` cookie; written to `_scclid` for one year. |
 | `_scid` | Read from the cookie; generated and set for one year when missing. |
 | Table rows | Applied only when the value is not empty. A wrong but non-empty row beats the automatic value. |
 | Order ID | `custom_data.order_id` from Event Data `transaction_id`, else `order_id`. |
-| Persistence | None. Returning-customer identity comes from the foundation's storage layers A and B. |
+| Persistence | Verify installed template. Use only scoped records under the shared identity contract. |
 
 **Do not add `sc_click_id` or `sc_cookie1` rows** unless Preview shows the tag failed to find them. If a row is needed, `sc_click_id` reads the `_scclid` cookie or the `ScCid` URL parameter, and `sc_cookie1` reads `_scid`. A hand-built container that mapped `sc_click_id` to `common_cookie._scid` sent the browser ID as the click ID on every event and overrode the correct value the template had found.
 

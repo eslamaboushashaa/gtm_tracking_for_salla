@@ -5,6 +5,8 @@ description: Use when asked to install, set up, improve or audit the TikTok Even
 
 # TikTok Events API via server GTM — Salla stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt) completely, then `reference.md`. The foundation defines the transport, the identity variable, customer-data persistence, the event ID and the single-source rule. This skill adds only what is specific to TikTok.
@@ -31,7 +33,7 @@ One server tag per event on the Stape **TikTok Events API** template, fed by the
 
 | Server tag | TikTok event | Web Data Tag event name | Browser twin |
 |---|---|---|---|
-| `EA - TikTok EAPI - Pageview` | `Pageview` | `PageView` | the page-view call — see the reference |
+| `EA - TikTok EAPI - Pageview` | only when paired IDs are possible | `PageView` | otherwise browser only |
 | `EA - TikTok EAPI - ViewContent` | `ViewContent` | `ViewContent` | `EA - TikTok Pixel - ViewContent` |
 | `EA - TikTok EAPI - Search` | `Search` | `Search` | `EA - TikTok Pixel - Search` |
 | `EA - TikTok EAPI - AddToWishlist` | `AddToWishlist` | `AddToWishlist` | `EA - TikTok Pixel - AddToWishlist` |
@@ -55,7 +57,7 @@ The client-side TikTok skill must be built first. This skill then changes it as 
 
 1. **Never publish and never create a container version.**
 2. **Same event name and same event ID** on the Pixel call and the Events API tag. Purchase uses the order ID.
-3. **Customer data on every event**: email, phone in E.164, `external_id`, first and last name, plus `ttclid`, `_ttp`, IP and user agent.
+3. **Permitted matching data on each eligible event**: email, phone in E.164, `external_id`, first and last name, plus `ttclid`, `_ttp`, IP and user agent.
 4. **`city`, `state` and `country` are sent as plain text.** This template does not hash them; a hash there is garbage.
 5. Never fabricate `ttclid`. Never send a guest token as `external_id`.
 6. The access token lives only in the server Constant `EA - TikTok EAPI - access_token`, typed by the owner.

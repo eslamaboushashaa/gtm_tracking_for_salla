@@ -1,6 +1,6 @@
 # gtm_tracking_for_salla
 
-Prompts and skills that let an LLM agent set up analytics and advertising tracking through Google Tag Manager on **Salla** stores, in the browser (web GTM) and on the server (server GTM on Stape).
+Start with [Master instructions](MASTER.md). They define the **Stape app default**, [event mapping matrix](MASTER.md#event-mapping-matrix), [customer resolution](MASTER.md#identity-resolution), [template compatibility](MASTER.md#template-compatibility) and delivery checks. The native Salla/GTM app is a separate verified source. Use the existing [audit and monitoring guide](audit/README.md) before and after release.
 
 | Platform | Folder | Client-side (web GTM) | Server-side (server GTM) |
 |---|---|---|---|
@@ -20,13 +20,13 @@ Every platform folder has the same layout:
   server-side/   server tags: a paste-and-run prompt and a Claude Code skill
 ```
 
-Each prompt is one self-contained file for any LLM agent (Claude, ChatGPT, Codex, a local model). Each skill is the same workflow split into `SKILL.md` and `reference.md`. Server-side skills also carry `foundation.md`, a copy of [`server-side-core/foundation.md`](server-side-core/foundation.md). Edit only that file, then run `python3 scripts/sync-foundation.py` to rewrite the copies in the skills and prompts (`--check` reports a copy that differs).
+Each of the five core platforms has a pasteable prompt and an installable skill. Edit MASTER.md, core/rules.js, server-side-core/foundation.md and the platform SKILL.md / reference.md sources. Run `python3 scripts/sync-foundation.py` to rebuild prompts and shared copies. Verify with `python3 scripts/sync-foundation.py --check` and `node --test tests/*.test.js`. Server Ads also needs a verified GA4 route. ChatGPT Ads is separate from these five workflows.
 
 ## How they fit together
 
 - **One shared Salla foundation.** All client-side builds use the same Salla dataLayer variables and triggers, named `EA - Core - salla_…` and `EA - Trigger - <Salla event>` (`::` written as a space), in a folder `EA - Core`. Whichever runs first creates them; the rest reuse them.
-- **One shared server-side foundation.** [`server-side-core/foundation.md`](server-side-core/foundation.md) defines what every platform's server build depends on: the transport from web GTM to server GTM, the customer identity variable, customer-data persistence in cookies, the event ID shared by browser and server, click IDs, location, the purchase webhook and the single-source rule. Build it once per store; every platform reuses it.
-- **Client-side first, then server-side.** A server build adds a second route for the same events. It needs the client-side tags to exist, and it changes three things in them: every event carries an event ID, every event carries matching data, and identity comes from the shared identity variable. The server-side foundation lists those changes.
+- **One shared server-side foundation.** [`server-side-core/foundation.md`](server-side-core/foundation.md) defines what every platform's server build depends on: the transport from web GTM to server GTM, the customer identity variable, verified customer continuity, the event ID shared by browser and server, click IDs, location, the purchase webhook and the single-source rule. Build it once per store; every platform reuses it.
+- **Client-side first.** Pair supported Meta, Snap and TikTok events. Forward GA4 once through the tagging server. Deliver Google Ads once per intended conversion action.
 - **Reuse, never duplicate.** Existing triggers and variables for the same Salla event or dataLayer path are reused whatever they are called.
 - **Nothing is published.** Each build happens in its own workspace and stops for you to test in GTM Preview.
 
@@ -40,9 +40,20 @@ for d in */client-side/skill/*/ */server-side/skill/*/; do cp -r "$d" ~/.claude/
 
 - Tags `EA - <Platform> - <event>`, with the platform's own event name. Change the `EA` prefix to your own if you fork this.
 - Pixel IDs and dataset IDs live only in a Constant variable, never hardcoded in a tag. Access tokens never go in this repository.
-- Use Salla's `Order Completed` as the single purchase source in the browser after verifying the store. By default GA4 reports net merchandise in `value`. [Reconcile the receipt](ga4/client-side/skill/ga4-gtm-salla/reference.md#reconcile-the-receipt-before-choosing-a-purchase-value) and keep the order total and charges separate. Document the approved Ads revenue basis. OpenAI uses integer minor units.
-- The browser tag and the server tag of one platform send the same event name and the same event ID for the same action. Without that pair the platform counts the action twice.
+- **Stape first.** Check decoration and read ecommerce.transaction_id on the selected purchase. Only use `Order Completed` and `0.order_id` on the native adapter. Reconcile the webhook key and [receipt](ga4/client-side/skill/ga4-gtm-salla/reference.md#reconcile-the-receipt-before-choosing-a-purchase-value). GA4 value is net merchandise. Document the Ads basis.
+- Advertising matching is on by default. After logout continue only for the same independently confirmed person when permitted. Set GA4 user_id to null on logout. Never use an old browser record as proof.
 - [Run the pre-publication audit](audit/README.md) after every build. Verify consent, event types, actual transport, platform receipt and deduplication. Keep client evidence out of this repository.
+
+## Local verification
+
+Use Python 3 and Node.js 20+ from the repository root. No client account, package installation or live traffic is needed.
+
+```sh
+python3 scripts/sync-foundation.py --check
+node --test tests/*.test.js
+```
+
+The tests run the same helpers included in the prompts. They verify sample mappings, routing and local key stability. They cannot prove webhook delivery, an atomic store, real platform deduplication or an EMQ score. Record those separately in the [existing audit](audit/README.md#post-release-monitoring).
 
 ## Notes
 

@@ -5,6 +5,8 @@ description: Use when asked to install, set up, improve or audit the Snapchat Co
 
 # Snapchat Conversions API via server GTM — Salla stores
 
+Read `master.md` first (embedded in a pasted prompt). Its Stape-first matrix and identity rules govern this workflow. Select only observed actions. Tables using native Salla names describe the alternative adapter. Never build both for one action.
+
 ## Before building or auditing
 
 Read `foundation.md` (the SERVER-SIDE FOUNDATION section below if this is a pasted prompt) completely, then `reference.md`. The foundation defines the transport, the identity variable, customer-data persistence, the event ID and the single-source rule. This skill adds only what is specific to Snapchat.
@@ -57,7 +59,7 @@ The client-side Snapchat skill must be built first. This skill then changes it a
 2. **Same event and same ID**: the Pixel's `client_dedup_id` equals the server `event_id`. Purchase uses the order ID, and both sides also send it as the transaction ID.
 3. **`client_dedup_id` goes in the Pixel template's own field**, never in `additional_init_data`, which reaches only the init call.
 4. **`sc_click_id` is the click ID (`ScCid` / `_scclid`). `sc_cookie1` is `_scid`.** Never map one to the other.
-5. **Customer data on every event**: email, phone, first and last name, `external_id`, location, IP and user agent.
+5. **Permitted matching data on each eligible event**: email, phone, first and last name, `external_id`, location, IP and user agent.
 6. Never fabricate a click ID. Never send a guest token as `external_id`.
 7. The access token lives only in the server Constant `EA - Snap CAPI - access_token`, typed by the owner.
 8. Reuse before creating; every entity gets a folder and a `notes` value.

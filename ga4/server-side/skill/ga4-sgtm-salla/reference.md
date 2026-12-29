@@ -1,5 +1,7 @@
 # REFERENCE — GA4 through server GTM on Salla
 
+Apply Master instructions first. Stape is the default. Examples with `Order Completed`, `Product Added` or `0.*` are native fixtures only. Replace their source, trigger and all ecommerce accessors together for Stape.
+
 Read the SERVER-SIDE FOUNDATION first. Settings below were read from a working build in December 2026.
 
 ## Web container
@@ -20,12 +22,12 @@ One Google tag for the stream, on Initialization:
 ```
 
 - `EA - Core - server_url` is the tagging server, a subdomain of the store.
-- `user_id` is the signed-in Salla customer ID from the foundation's identity variable (`external_id`), never a guest token and never contact data.
+- `user_id` uses the currently authenticated account only. Never reuse a restored ad identity. Use `gaUserId` in the Master helpers. Send actual null on logout and omit for a never-signed-in guest. [Google User-ID](https://developers.google.com/analytics/devguides/collection/ga4/user-id).
 - Salla often reports the customer after Initialization. A second Google tag on the identity-ready trigger with `send_page_view: false` and `update: true` refreshes `user_id` without a second page view.
 - Page and referrer URLs are cleaned of personal data but keep click IDs and `utm_*` (foundation section 8).
 - GA4 event tags are unchanged: they inherit the route from the Google tag.
 
-Purchase carries, besides the ecommerce parameters, two things for Google Ads that the server strips before GA4: `user_data` (user-provided data for enhanced conversions) and `ads_value`. See the Google Ads server-side reference.
+When Google Ads is included, pass ads_value on purchase. Include user_data only for an eligible verified buyer with authorized enhanced conversions. Exclude these fields from the GA4 destination.
 
 ## Server container
 
@@ -44,15 +46,15 @@ Purchase carries, besides the ecommerce parameters, two things for Google Ads th
 
 Server-managed `FPID` gives a first-party, HttpOnly client ID with a two-year life.
 
-**Trigger** `EA - Trigger - GA4 - all`: Custom, `Client Name` equals `GA4`.
+**Trigger** `EA - Trigger - GA4 - all`: Client Name = GA4 and x-ga-measurement_id matches the authorized stream. Test an unrelated stream as a negative control.
 
-**Tag** `EA - GA4 - Forward` (`sgtmgaaw`): `{"isMeasurementIdMandatory": false}`, on that trigger. It forwards every claimed hit to its own measurement ID.
+**Tag** `EA - GA4 - Forward` (`sgtmgaaw`) on that trigger. Verify the outgoing measurement ID and a single forward per event.
 
 **Transformation** `EA - GA4 - Exclude customer and Ads-only data` (Exclude parameters), applied to `EA - GA4 - Forward` only:
 
 ```
 user_data, email_address, phone_number, first_name, last_name, db, x-ga-db,
-ads_value, ads_discount, new_customer,
+ads_value, ads_order_total, ads_discount, new_customer,
 event_time, x-ga-event_time, x-ga-ep.event_time, x-ga-epn.event_time
 ```
 
